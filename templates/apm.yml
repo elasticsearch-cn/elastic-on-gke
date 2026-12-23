@@ -1,25 +1,36 @@
 apiVersion: apm.k8s.elastic.co/v1
 kind: ApmServer
 metadata:
-    name: dingo-apm
+  name: dingo-apm
 spec:
-    version: 8.19.23
-    count: 1
-    elasticsearchRef:
-        name: dingo
-    kibanaRef:
-        name: dingo-kbn
-    podTemplate:
-        metadata:
-            labels:
-                apm: "on"
-        spec:
-            containers:
-                - name: apm-server
-                  resources:
-                      requests:
-                          memory: 4Gi
-                          cpu: 1400m
-                      limits:
-                          memory: 4Gi
-                          cpu: 1400m
+  version: 8.19.26
+  count: 2
+  elasticsearchRef:
+    name: dingo
+  kibanaRef:
+    name: dingo-kbn
+  podTemplate:
+    metadata:
+      labels:
+        apm: "on"
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    apm.k8s.elastic.co/name: dingo-apm
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: apm-server
+          resources:
+            requests:
+              memory: 4Gi
+              cpu: "1"
+            limits:
+              memory: 4Gi
+              cpu: "1"

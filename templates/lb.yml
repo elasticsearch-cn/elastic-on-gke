@@ -1,50 +1,80 @@
-apiVersion: v1
-kind: Service
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
 metadata:
-    name: dingo-ingest-svc
-    annotations:
-        cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-        #service.alpha.kubernetes.io/app-protocols: '{"https":"HTTPS"}'
-        cloud.google.com/neg: '{"ingress": true}'
+  name: dingo-ingest-svc-bc
 spec:
-    type: NodePort
-    ports:
-    - name: https
-      port: 9200
-      protocol: TCP
-      targetPort: 9200
-    #- name: tcp
-      #port: 9300
-      #protocol: TCP
-      #targetPort: 9300
-    selector:
-        common.k8s.elastic.co/type: elasticsearch
-        elasticsearch.k8s.elastic.co/cluster-name: dingo
-        ingest: "on"
+  healthCheck:
+    checkIntervalSec: 15
+    timeoutSec: 10
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    port: 9200
+    type: HTTPS
+    requestPath: /
+  sessionAffinity:
+    affinityType: "NONE"
+  timeoutSec: 180
+  connectionDraining:
+    drainingTimeoutSec: 90
 ---
 apiVersion: v1
 kind: Service
 metadata:
-    name: dingo-coord-svc
-    annotations:
-        cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-        #service.alpha.kubernetes.io/app-protocols: '{"https":"HTTPS"}'
-        cloud.google.com/neg: '{"ingress": true}'
+  name: dingo-ingest-svc
+  annotations:
+    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"ports": {"9200":"dingo-ingest-svc-bc"}}'
 spec:
-    type: NodePort
-    ports:
+  type: ClusterIP
+  ports:
     - name: https
       port: 9200
       protocol: TCP
       targetPort: 9200
-    #- name: tcp
-      #port: 9300
-      #protocol: TCP
-      #targetPort: 9300
-    selector:
-        common.k8s.elastic.co/type: elasticsearch
-        elasticsearch.k8s.elastic.co/cluster-name: dingo
-        coord: "on"
+  selector:
+    common.k8s.elastic.co/type: elasticsearch
+    elasticsearch.k8s.elastic.co/cluster-name: dingo
+    ingest: "on"
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: dingo-coord-svc-bc
+spec:
+  healthCheck:
+    checkIntervalSec: 15
+    timeoutSec: 10
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    port: 9200
+    type: HTTPS
+    requestPath: /
+  sessionAffinity:
+    affinityType: "NONE"
+  timeoutSec: 120
+  connectionDraining:
+    drainingTimeoutSec: 90
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dingo-coord-svc
+  annotations:
+    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"ports": {"9200":"dingo-coord-svc-bc"}}'
+spec:
+  type: ClusterIP
+  ports:
+    - name: https
+      port: 9200
+      protocol: TCP
+      targetPort: 9200
+  selector:
+    common.k8s.elastic.co/type: elasticsearch
+    elasticsearch.k8s.elastic.co/cluster-name: dingo
+    coord: "on"
 ---
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
@@ -53,109 +83,122 @@ metadata:
 spec:
   healthCheck:
     checkIntervalSec: 15
+    timeoutSec: 10
+    healthyThreshold: 1
+    unhealthyThreshold: 3
     port: 5601
     type: HTTPS
     requestPath: /login
+  timeoutSec: 60
+  connectionDraining:
+    drainingTimeoutSec: 60
 ---
 apiVersion: v1
 kind: Service
 metadata:
-    name: dingo-kbn-svc
-    annotations:
-        cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-        #service.alpha.kubernetes.io/app-protocols: '{"https":"HTTPS"}'
-        cloud.google.com/neg: '{"ingress": true}'
-        cloud.google.com/backend-config: '{"ports": {"5601":"dingo-kbn-svc-bc"}}'
+  name: dingo-kbn-svc
+  annotations:
+    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"ports": {"5601":"dingo-kbn-svc-bc"}}'
 spec:
-    type: NodePort
-    ports:
+  type: ClusterIP
+  ports:
     - name: https
       port: 5601
       protocol: TCP
       targetPort: 5601
-    selector:
-        common.k8s.elastic.co/type: kibana
-        k8na: "on"
+  selector:
+    common.k8s.elastic.co/type: kibana
+    k8na: "on"
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: dingo-apm-svc-bc
+spec:
+  healthCheck:
+    checkIntervalSec: 15
+    timeoutSec: 10
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    port: 8200
+    type: HTTPS
+    requestPath: /
+  sessionAffinity:
+    affinityType: "NONE"
+  timeoutSec: 60
+  connectionDraining:
+    drainingTimeoutSec: 60
 ---
 apiVersion: v1
 kind: Service
 metadata:
-    name: dingo-apm-svc
-    annotations:
-        cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-        #service.alpha.kubernetes.io/app-protocols: '{"https":"HTTPS"}'
-        cloud.google.com/neg: '{"ingress": true}'
-        #cloud.google.com/backend-config: '{"ports": {"5601":"dingo-kbn-svc-bc"}}'
+  name: dingo-apm-svc
+  annotations:
+    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"ports": {"8200":"dingo-apm-svc-bc"}}'
 spec:
-    type: NodePort
-    ports:
+  type: ClusterIP
+  ports:
     - name: https
       port: 8200
       protocol: TCP
       targetPort: 8200
-    selector:
-        common.k8s.elastic.co/type: apm-server
-        apm: "on"
+  selector:
+    common.k8s.elastic.co/type: apm-server
+    apm: "on"
 ---
 # https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-    name: dingo-elk-ingress
-    annotations:
-        kubernetes.io/ingress.global-static-ip-name: "elk-static-ip"
-        kubernetes.io/ingress.class: gce
-        kubernetes.io/ingress.allow-http: "false"
-        networking.gke.io/managed-certificates: dingo-es-cert-gcp-managed
+  name: dingo-elk-ingress
+  annotations:
+    kubernetes.io/ingress.global-static-ip-name: "elk-static-ip"
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.allow-http: "false"
+    networking.gke.io/managed-certificates: dingo-es-cert-gcp-managed
 spec:
-    # https://github.com/kubernetes/ingress-gce/blob/master/pkg/loadbalancers/l7.go#L149
-    # https://cloud.google.com/kubernetes-engine/docs/how-to/managed-certs
-    # https://kubernetes.io/docs/concepts/services-networking/ingress/
-    #tls:
-    #- hosts: 
-    #  - k8es.ingest.bindiego.com
-    #  - k8es.client.bindiego.com
-    #  - k8na.bindiego.com
-    #  - k8apm.bindiego.com
-    #  secretName: dingo-es-tls
-    rules:
+  rules:
     - host: k8es.ingest.bindiego.com
       http:
-          paths:
-          - pathType: ImplementationSpecific 
+        paths:
+          - pathType: ImplementationSpecific
             path: "/*"
             backend:
-                service:
-                    name: dingo-ingest-svc
-                    port: 
-                        number: 9200
+              service:
+                name: dingo-ingest-svc
+                port:
+                  number: 9200
     - host: k8es.client.bindiego.com
       http:
-          paths:
-          - pathType: ImplementationSpecific 
+        paths:
+          - pathType: ImplementationSpecific
             path: "/*"
             backend:
-                service:
-                    name: dingo-coord-svc
-                    port: 
-                        number: 9200
+              service:
+                name: dingo-coord-svc
+                port:
+                  number: 9200
     - host: k8na.bindiego.com
       http:
-          paths:
-          - pathType: ImplementationSpecific 
+        paths:
+          - pathType: ImplementationSpecific
             path: "/*"
             backend:
-                service:
-                    name: dingo-kbn-svc
-                    port: 
-                        number: 5601
+              service:
+                name: dingo-kbn-svc
+                port:
+                  number: 5601
     - host: k8apm.bindiego.com
       http:
-          paths:
-          - pathType: ImplementationSpecific 
+        paths:
+          - pathType: ImplementationSpecific
             path: "/*"
             backend:
-                service:
-                    name: dingo-apm-svc
-                    port: 
-                        number: 8200
+              service:
+                name: dingo-apm-svc
+                port:
+                  number: 8200

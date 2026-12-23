@@ -1,37 +1,42 @@
 apiVersion: kibana.k8s.elastic.co/v1
 kind: Kibana
 metadata:
-    name: dingo-kbn
+  name: dingo-kbn
 spec:
-    version: 8.19.23
-    count: 1
-    #http:
-    #service:
-    #spec:
-    #type: LoadBalancer
-    config:
-        elasticsearch.requestHeadersWhitelist:
-            - authorization
-    elasticsearchRef:
-        name: dingo
-        # namespace: default
-    podTemplate:
-        metadata:
-            labels:
-                k8na: "on"
-        spec:
-            containers:
-                - name: kibana
-                  resources:
-                      requests:
-                          memory: 4Gi
-                          cpu: 1400m
-                      limits:
-                          memory: 4Gi
-                          cpu: 1400m
-                  readinessProbe:
-                      exec:
-                          command:
-                              - bash
-                              - -c
-                              - curl -o /dev/null -w "%{http_code}" https://127.0.0.1:5601/login -k -s
+  version: 8.19.26
+  count: 2
+  #http:
+  #  service:
+  #    spec:
+  #      type: LoadBalancer
+  config:
+    elasticsearch.requestHeadersAllowlist:
+      - authorization
+  elasticsearchRef:
+    name: dingo
+    # namespace: default
+  podTemplate:
+    metadata:
+      labels:
+        k8na: "on"
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    kibana.k8s.elastic.co/name: dingo-kbn
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: kibana
+          resources:
+            requests:
+              memory: 4Gi
+              cpu: "1"
+            limits:
+              memory: 4Gi
+              cpu: "1"

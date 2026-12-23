@@ -1,27 +1,40 @@
+# Daily snapshot CronJob targeting the dingo Elasticsearch cluster.
+# Tip: For production retention, pruning, and monitoring, prefer Elasticsearch's
+# built-in Snapshot Lifecycle Management (SLM) policy documented in readme.md.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-    name: elasticsearch-sample-snapshotter
+  name: dingo-snapshotter
 spec:
-    schedule: "@daily"
-    concurrencyPolicy: Forbid
-    jobTemplate:
+  schedule: "@daily"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
         spec:
-            template:
-                spec:
-                    containers:
-                    - name: snapshotter
-                      image: alpine:3
-                      volumeMounts:
-                      - name: es-basic-auth
-                        mountPath: /mnt/elastic/es-basic-auth
-                      command:
-                      - /bin/sh
-                      args:
-                      - -c
-                      - 'apk add --no-cache curl && curl -s -i -k -u "elastic:$(cat /mnt/elastic/es-basic-auth/elastic)" -XPUT "https://elasticsearch-sample-es-http:9200/_snapshot/my_gcs_repository/%3Csnapshot-%7Bnow%2Fd%7D%3E" | tee /dev/stderr | grep "200 OK"'
-                    restartPolicy: OnFailure
-                    volumes:
-                    - name: es-basic-auth
-                      secret:
-                        secretName: elasticsearch-sample-elastic-user
+          containers:
+            - name: snapshotter
+              image: curlimages/curl:8.11.1
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 100m
+                  memory: 128Mi
+              volumeMounts:
+                - name: es-basic-auth
+                  mountPath: /mnt/elastic/es-basic-auth
+                  readOnly: true
+              command:
+                - /bin/sh
+              args:
+                - -ec
+                - 'curl -fsS -k -u "elastic:$(cat /mnt/elastic/es-basic-auth/elastic)" -XPUT "https://dingo-es-http:9200/_snapshot/dingo_gcs_repo/%3Csnapshot-%7Bnow%2Fd%7D%3E"'
+          restartPolicy: OnFailure
+          volumes:
+            - name: es-basic-auth
+              secret:
+                secretName: dingo-es-elastic-user

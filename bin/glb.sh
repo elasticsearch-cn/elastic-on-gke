@@ -1,74 +1,73 @@
 #!/bin/bash
+set -euo pipefail
 
 # Author: Bin Wu <binwu@google.com>
 
-pwd=`pwd`
-glb_name=elk-static-ip
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+glb_name="${GLB_NAME:-elk-static-ip}"
 
 __usage() {
-    echo "Usage: ./bin/glb.sh {reserve|release|status|deploy|clean}"
+    echo "Usage: ./bin/glb.sh {reserve|release|status|cert|deploy|clean}"
 }
 
 __reserve_ip() {
-    gcloud compute addresses create $glb_name --global
-
-    gcloud compute addresses describe $glb_name --global | grep "address:" | cut -d ' ' -f 2
+    gcloud compute addresses create "${glb_name}" --global
+    gcloud compute addresses describe "${glb_name}" --global --format="value(address)"
 }
 
 __release_ip() {
-    echo "Y" | gcloud compute addresses delete $glb_name --global
+    gcloud compute addresses delete "${glb_name}" --global --quiet
 }
 
 __cert() {
-    # delete the certificate
-    kubectl delete -f $pwd/deploy/cert.yml
-
-    # create the certificate
-    kubectl apply -f $pwd/deploy/cert.yml
+    # Apply in-place without deleting an active ManagedCertificate (avoids 15-60m TLS outage).
+    # Note: ManagedCertificate domains are immutable; to rotate domains, create a new
+    # ManagedCertificate resource and swap the Ingress annotation before deleting the old one.
+    kubectl apply -f "${SCRIPT_DIR}/deploy/cert.yml"
 }
 
 __status() {
-    # gcloud compute addresses list --filter="name=$glb_name"
-    gcloud compute addresses describe $glb_name --global
+    gcloud compute addresses describe "${glb_name}" --global
 }
 
 __deploy() {
-    kubectl apply -f $pwd/deploy/lb.yml
+    kubectl apply -f "${SCRIPT_DIR}/deploy/lb.yml"
 }
 
 __clean() {
-    kubectl delete -f $pwd/deploy/lb.yml
+    kubectl delete -f "${SCRIPT_DIR}/deploy/lb.yml"
 }
 
 __main() {
-    if [ $# -eq 0 ]
-    then
+    if [ $# -eq 0 ]; then
         __usage
-    else
-        case $1 in
-            reserve|r)
-                __reserve_ip
-                ;;
-            release)
-                __release_ip
-                ;;
-            status|s)
-                __status
-                ;;
-            cert)
-                __cert
-                ;;
-            deploy|d)
-                __deploy
-                ;;
-            clean)
-                __clean
-                ;;
-            *)
-                __usage
-                ;;
-        esac
+        exit 1
     fi
+
+    case "$1" in
+        reserve|r)
+            __reserve_ip
+            ;;
+        release)
+            __release_ip
+            ;;
+        status|s)
+            __status
+            ;;
+        cert)
+            __cert
+            ;;
+        deploy|d)
+            __deploy
+            ;;
+        clean)
+            __clean
+            ;;
+        *)
+            __usage
+            exit 1
+            ;;
+    esac
 }
 
-__main $@
+__main "$@"

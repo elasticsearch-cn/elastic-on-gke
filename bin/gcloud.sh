@@ -1,8 +1,9 @@
 #!/bin/bash
+set -euo pipefail
 
 # Author: Bin Wu <binwu@google.com>
 
-pwd=`pwd`
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 __usage() {
     echo "Usage: ./bin/gcloud.sh {install|init|update|kubectl}"
@@ -10,21 +11,12 @@ __usage() {
 
 # https://cloud.google.com/sdk/docs/downloads-interactive
 __inst_quiet() {
-    curl https://sdk.cloud.google.com > $pwd/bin/gcloud_install.sh \
-        && bash $pwd/bin/gcloud_install.sh --disable-prompts \
-        && rm -f $pwd/bin/gcloud_install.sh
+    local installer="${SCRIPT_DIR}/bin/gcloud_install.sh"
+    curl -fsSL https://sdk.cloud.google.com -o "${installer}"
+    bash "${installer}" --disable-prompts
+    rm -f "${installer}"
 
-    exec -l $SHELL
-
-    __init
-}
-
-__inst() {
-    curl https://sdk.cloud.google.com | bash
-
-    exec -l $SHELL
-
-    __init
+    echo "Google Cloud SDK installed. Reload your shell (or add \$HOME/google-cloud-sdk/bin to PATH) and run './bin/gcloud.sh init'."
 }
 
 __init() {
@@ -40,29 +32,29 @@ __kubectl() {
 }
 
 __main() {
-    if [ $# -eq 0 ]
-    then
+    if [ $# -eq 0 ]; then
         __usage
-    else
-        case $1 in
-            install)
-                #__inst
-                __inst_quiet
-                ;;
-            init)
-                __init
-                ;;
-            update)
-                __update
-                ;;
-            kubectl)
-                __kubectl
-                ;;
-            *)
-                __usage
-                ;;
-        esac
+        exit 1
     fi
+
+    case "$1" in
+        install)
+            __inst_quiet
+            ;;
+        init)
+            __init
+            ;;
+        update)
+            __update
+            ;;
+        kubectl)
+            __kubectl
+            ;;
+        *)
+            __usage
+            exit 1
+            ;;
+    esac
 }
 
-__main $@
+__main "$@"
