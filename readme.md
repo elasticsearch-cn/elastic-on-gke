@@ -6,9 +6,9 @@ Known production environment: 40 all role nodes evenly spread over 2 zones with 
 
 ## Prerequisites
 
-Suppose you already have access to Google Cloud Platform with proper permissions. We will use [Official ECK](https://www.elastic.co/guide/en/cloud-on-k8s/1.0/k8s-quickstart.html#k8s-deploy-eck) operator with [Official Containers / Dockers](https://www.docker.elastic.co) & [Docker source repo](https://github.com/elastic/dockerfiles). They are all open source and free, especially the operator can handle the Elasticsearch nodes upgrades/migrations in a graceful way, and lot more. 
+Suppose you already have access to Google Cloud Platform with proper permissions. We use the [Official ECK](https://www.elastic.co/guide/en/cloud-on-k8s/current/k8s-quickstart.html) operator (`3.6.0`) with [Official Containers](https://www.docker.elastic.co) (`8.19.26`) on GKE (`1.36` Stable channel). ECK handles Elasticsearch node upgrades, rolling restarts, shard evacuation, and migrations gracefully.
 
-Once you checked out this repo, make sure you stay in this folder as your working directory, `local_services/k8s/gke/elastic`
+Once you checked out this repo, stay in the repository root as your working directory.
 
 In case you do **not** have `gcloud` installed, you can run `./bin/gcloud.sh install` to get it. This will have the cloud SDK installed in your `$HOME/google-cloud-sdk` directory. Add the full path of `bin` folder to your `$PATH` to make it works.
 
@@ -37,15 +37,10 @@ Elasticsearch status:
   "cluster_name" : "dingo-demo",
   "cluster_uuid" : "YfgFnok7Q6uUjGiAzV-gzg",
   "version" : {
-    "number" : "8.19.11",
+    "number" : "8.19.26",
     "build_flavor" : "default",
     "build_type" : "docker",
-    "build_hash" : "28fc77664903e7de48ba5632e5d8bfeb5e3ed39c",
-    "build_date" : "2025-06-18T22:08:41.171261054Z",
-    "build_snapshot" : false,
-    "lucene_version" : "9.12.1",
-    "minimum_wire_compatibility_version" : "7.17.0",
-    "minimum_index_compatibility_version" : "7.0.0"
+    "build_snapshot" : false
   },
   "tagline" : "You Know, for Search"
 }
@@ -63,9 +58,11 @@ and you could always retrieve above information by running `./bin/demo.sh status
 
 如果最后的output里没有正确输出连接信息，可以等待几分钟时间再次尝试手动查询集群链接状态 `./bin/demo.sh status`
 
-### Quick start for *6.8.23*
+### Quick start for *6.8.23* (legacy compatibility)
 
-`./bin/demo.sh 6.8` will launch an old `6.8.23` Elastic Stack which is the oldest version we suport by now.
+> **Note:** ECK `3.x` dropped support for Elasticsearch `6.8.x`. Running the `6.8.23` compatibility templates requires installing an ECK `2.x` operator (`ECK_VERSION=2.16.1`).
+
+`./bin/demo.sh 6.8` launches the legacy `6.8.23` Elastic Stack templates. Use `./bin/demo.sh status 6.8` to inspect status and `./bin/demo.sh clean 6.8` to tear down the `6.8` demo cluster.
 
 Check the status by running the following command
 
@@ -101,7 +98,6 @@ Check the [Advanced topics](https://github.com/elasticsearch-cn/elastic-on-gke#a
 
 Alternatives to start the deployment
 
-- [All-in-one scripts](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/aio.md)
 - [terraform](https://github.com/elasticsearch-cn/elastic-on-gke/tree/develop/terraform)
 
 OK, let's get down to the business.
@@ -112,44 +108,44 @@ OK, let's get down to the business.
 
 [Locate the project ID](https://support.google.com/googleapi/answer/7014113?hl=en). Open the [GCP console](https://console.cloud.google.com/), it's on the top-left corner "Project info" card by default.
 
-Now, replace the `project_id` variable in [./bin/gke.sh](https://github.com/bindiego/local_services/blob/develop/k8s/gke/elastic/bin/gke.sh#L9) with your own project id.
+`./bin/gke.sh` reads your active `gcloud` project by default (`PROJECT_ID` env var overrides it).
 
-For targeting region, you will need to update two files
+For targeting region (`us-central1` by default), update or override via environment variable:
 
-- [./bin/gke.sh](https://github.com/bindiego/local_services/blob/develop/k8s/gke/elastic/bin/gke.sh#L7)
-- [Makefile](https://github.com/bindiego/local_services/blob/develop/k8s/gke/elastic/Makefile#L1)
-
-Change the `region` variable on your choice, `us-central1` by default.
+- `REGION=asia-east1 ./bin/gke.sh create` (or edit `region` in [./bin/gke.sh](./bin/gke.sh))
+- `make init_prod region=asia-east1` (or edit `region` in [Makefile](./Makefile))
 
 #### Choose a predefined Elasticsearch deployment 选择一个预置的集群架构
 
-You can later adjust all these settings to archieve your own goal. We will discuss more in [Advanced topics](https://github.com/elasticsearch-cn/elastic-on-gke#advanced-topics).
+You can later adjust all these settings to achieve your own goal. We will discuss more in [Advanced topics](https://github.com/elasticsearch-cn/elastic-on-gke#advanced-topics).
 
 ##### Option 1: Single node 单节点（适合研发小伙伴）
 
-Run `make init_single` and you done.
+Run `make init_single` (pair with `./bin/gke.sh create-minimal`).
 
-##### Option 2: All role deployments, with shard allocation awareness (not forced) 全角色节点部署（适合小规模多用途综合集群）
+##### Option 2: All-role deployments, 3 zones with forced shard allocation awareness 全角色节点部署（适合小规模多用途综合集群）
 
-| zone-a        | zone-b         |
-| ------------- | -------------- |
-| ES x 2        | ES x 2         |
+| zone-a | zone-b | zone-c |
+| --- | --- | --- |
+| ES x 1 | ES x 1 | ES x 1 |
 
-Run `make init_allrole`
+Run `make init_allrole` (pair with `./bin/gke.sh create-minimal`; scale `default-pool` to 2 nodes/zone if co-locating Kibana + APM).
 
-##### Option 3: Production deployments, with shard allocation awareness (not forced) 角色分离部署（适合中大规模集群，最好针对搜索或者分析场景进行集群分离和相关内存的和IO的配置调优）
+##### Option 3: Production deployments, 3-zone Hot/Warm role-isolated architecture with forced shard allocation awareness 生产级三可用区冷热分离+角色隔离部署
 
-| zone-a           | zone-b           |
-| ---------------- | ---------------- |
-| Master x 2       | Master x 1       |
-| Ingest x 1       | Ingest x 1       |
-| Data x 2         | Data x 2         |
-| Coordinating x 1 | Coordinating x 1 |
-| ML x 1 | on any available node      |
+| Role | Node Pool & Machine Type | Storage | zone-a | zone-b | zone-c |
+| --- | --- | --- | --- | --- | --- |
+| **Master** | `es-master-pool` (`c3-standard-4`) | `dingo-hyperdisk-balanced` (80Gi) | 1 | 1 | 1 |
+| **Hot Data** (`data_hot, data_content`) | `es-data-hot-pool` (`c3d-highmem-8-lssd`) | Local NVMe SSD (375Gi via `--ephemeral-storage-local-ssd`) | 1 | 1 | 1 |
+| **Warm Data** (`data_warm`) | `es-data-warm-pool` (`c3-highmem-8`) | `dingo-hyperdisk-balanced-high` (512Gi) | 1 | 1 | 1 |
+| **Ingest** (`ingest`) | `es-client-pool` (`c3-standard-8`) | `dingo-hyperdisk-balanced` (40Gi) | 1 | 1 | 1 |
+| **Coordinating** (`[]`) | `es-client-pool` (`c3-standard-8`) | `dingo-hyperdisk-balanced` (40Gi) | 1 | 1 | 1 |
+| **ML** (`ml`) | `es-ml-pool` (`c3-highmem-4`, autoscaled `0..3`) | `dingo-hyperdisk-balanced` (40Gi) | 1 (any zone) | — | — |
+| **System / Kibana / APM / ECK HA** | `default-pool` (`c3-standard-4`) | `hyperdisk-balanced` boot disk | ECK/Kibana/APM spread across 3 zones | | |
 
-You could even further adjust this to a single zone or 3 zones with forced shared allocation awareness, let's discuss more details in the [Advanced topics](https://github.com/elasticsearch-cn/elastic-on-gke#advanced-topics) so you could configure based on your needs.
+> **Important (Hot Data Local NVMe Durability):** Because `es-data-hot-pool` mounts node-local NVMe SSDs via `emptyDir` for sub-millisecond I/O latency, any node reboot/replacement clears that node's local NVMe drive. All indices on the Hot tier **must** maintain `number_of_replicas >= 1` across the 3 zones (enforced by forced zone awareness) alongside scheduled GCS snapshots.
 
-Run `make init_prod`
+Run `make init_prod` (pair with `./bin/gke.sh create`).
 
 #### GCP service account for GCS(Snapshots)
 
@@ -165,7 +161,9 @@ By now, in your *working directory*, you should be able to run `cat ./conf/gcs.c
 
 ### Launch GKE/k8s cluster 部署 GKE/k8s 资源池
 
-Run `./bin/gke.sh create`
+For production (`init_prod`), run `./bin/gke.sh create` (creates the 3-zone regional GKE cluster on the `stable` channel with native `conf/node-system-config.yaml` kernel/kubelet tuning, all dedicated tainted ES pools, ECK `3.6.0` HA with 2 replicas + PDB, PriorityClasses, and StorageClasses).
+
+For single-node or all-role clusters (`init_single` / `init_allrole`), run `./bin/gke.sh create-minimal`.
 
 #### Think about the ingress by now
 
@@ -349,14 +347,27 @@ Test snapshot
 PUT /_snapshot/dingo_gcs_repo/test-snapshot
 ```
 
-or, take a daily snapshot with date as part of the name
+or, configure native **Snapshot Lifecycle Management (SLM)** (recommended over external CronJobs for automated retention & pruning):
 
 ```
-curl -X PUT \
-  -u "elastic:<password>" \
-  "https://k8es.client.bindiego.com/_snapshot/dingo_gcs_repo/test-snapshot_`date +'%Y_%m_%d'`" \
-  -H "Content-Type: application/json" -d '{}'
+PUT /_slm/policy/daily-gcs-snapshots
+{
+  "schedule": "0 30 1 * * ?",
+  "name": "<daily-snap-{now/d}>",
+  "repository": "dingo_gcs_repo",
+  "config": {
+    "indices": ["*"],
+    "include_global_state": true
+  },
+  "retention": {
+    "expire_after": "30d",
+    "min_count": 5,
+    "max_count": 50
+  }
+}
 ```
+
+Alternatively, a Kubernetes CronJob template is provided at `deploy/snapshotter.yml` (copied by `make init`).
 
 More details about [Snapshot & restore](https://www.elastic.co/guide/en/elasticsearch/reference/current/snapshot-restore.html) and lifecycle policies etc.
 
@@ -435,47 +446,31 @@ Use the `./bin/apm.sh` script for `deploy`, `clean`, `password`
 
 ### Storage 存储选项
 
-We have predefined 4 different types of storage, you could refer to the `./deploy/es.yml`  file, section `spec.nodeSets[].volumeClaimTemplates.spec.storageClassName` to find out what we used for each different ES node.
+All production StorageClasses in [conf/storage.yml](./conf/storage.yml) use `pd.csi.storage.gke.io`, `reclaimPolicy: Retain` (preventing accidental disk deletion), `mountOptions: [noatime]`, `allowVolumeExpansion: true`, and `volumeBindingMode: WaitForFirstConsumer`.
 
-[Detailed information](https://cloud.google.com/compute/docs/disks)
+[Detailed disk specifications](https://cloud.google.com/compute/docs/disks)
 
-可以根据上面的链接各个磁盘的性能，对不同角色的节点选取相应的存储来实现资源的最佳利用。下面针对每个存储也给出了一些适合的建议。
+1. **Local NVMe SSD** (`c3d-highmem-8-lssd` via `--ephemeral-storage-local-ssd`, used by `es-data-hot-pool`): sub-millisecond I/O for Hot Data nodes (`number_of_replicas >= 1` required across 3 zones).
+2. **`dingo-hyperdisk-balanced-high`** (`hyperdisk-balanced`, 16,000 IOPS / 800 MiB/s): best for durable Warm/Hot Data nodes on C3/C3D/N4.
+3. **`dingo-hyperdisk-balanced`** (`hyperdisk-balanced`, 6,000 IOPS / 300 MiB/s): best for dedicated Master, Ingest, Coordinating, ML, and All-Role nodes on C3/C3D/N4.
+4. **`dingo-hyperdisk-balanced-ha`** (`hyperdisk-balanced-high-availability`, 10,000 IOPS / 500 MiB/s): regional synchronously replicated Hyperdisk for high-availability block storage across two zones.
+5. **`dingo-pdssd-extreme`** (`pd-extreme`, zonal-only, 30,000 IOPS): legacy zonal Extreme PD (not supported as regional).
+6. **`dingo-pdssd` / `dingo-pdssd-ha`**: zonal / regional SSD Persistent Disk.
+7. **`dingo-pdssd-balanced` / `dingo-pdssd-balanced-ha`**: zonal / regional Balanced Persistent Disk (`dingo-pdssd-balanced-demo` uses `reclaimPolicy: Delete` for ephemeral demo clusters).
+8. **`dingo-pdhdd` / `dingo-pdhdd-ha`**: zonal / regional Standard HDD (for N2/E2 cold tiers only — note that C3/C3D/N4 do not support `pd-standard`).
 
-1. dingo-pdssd 高性能
+### Node System & Kernel Tuning (`conf/node-system-config.yaml`)
 
-type: zonal SSD
+Instead of running a privileged DaemonSet to loop `sysctl`, GKE natively applies [conf/node-system-config.yaml](./conf/node-system-config.yaml) at node pool creation via `--system-config-from-file`:
 
-best for: Data nodes (hot/warm), Master nodes, ML nodes
+- `kubeletConfig.cpuManagerPolicy: static` (paired with integer `Guaranteed` CPU requests/limits on ES pods for exclusive CPU core pinning without CFS throttling)
+- `linuxConfig.cgroupMode: CGROUP_MODE_V2`
+- `transparentHugepageEnabled: NEVER` & `transparentHugepageDefrag: NEVER`
+- `vm.max_map_count: "1048576"`, `vm.swappiness: "1"`, `fs.file-max: "2097152"`, `net.core.somaxconn: "32768"`, `net.core.netdev_max_backlog: "16384"`, `net.netfilter.nf_conntrack_max: "524288"`
 
-2. dingo-pdssd-ha 高性能高可用
+### Benchmarking 性能压测
 
-type: regional SSD
-
-best for: Master nodes, Data nodes (hot/warm)
-
-3. dingo-pdssd-balanced 中等性能
-
-type: zonal balanced SSD
-
-best for: Data nodes (warm/cold), Master nodes, ML nodes
-
-4. dingo-pdssd-blanced-ha 中等性能高可用
-
-type: regional balanced SSD
-
-best for: Master nodes, Data nodes (warm/cold)
-
-5. dingo-pdhdd 磁盘
-
-type: zonal HDD
-
-best for: ML nodes, Ingest nodes, Coordinating nodes, Kibana, APM, Data nodes (cold)
-
-6. dingo-pdhdd-ha 高可用磁盘
-
-type: regional HDD
-
-best for: Data nodes (cold)
+Use Elastic's official [Rally](https://github.com/elastic/rally) benchmarking suite for reproducible P50/P95/P99 latency, indexing throughput, and error-rate testing (the legacy `dingoperf` loader has been retired).
 
 ### Elasticsearch nodes topology, affinity & node/pool selection
 
@@ -493,11 +488,16 @@ This could be a long topic to discuss, we actually want to hide the size of GKE 
 - If we can limit the GKE node size slightly larger than ES node, then we may avoid sharing compute resources across different nodeSets / roles
 - For all role ES nodes, [Pod Topology Spread Constraints](https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/) is another way to evenly ditribute ES nodes rather than set `affinity`. In that way we may not be able to do the *shared allocation awarenness* by using current version of ECK.
 
-#### Scale GKE cluster default-pool
+#### Scale GKE cluster node pools
 
-`./bin/gke.sh scale <number>`
+`./bin/gke.sh scale [pool-name] <number>`
 
-NOTE: the `<nubmer>` here is number of nodes in **each zone**
+Examples:
+- `./bin/gke.sh scale es-data-hot-pool 2`
+- `./bin/gke.sh scale es-data-warm-pool 2`
+- `./bin/gke.sh scale 2` (defaults to `default-pool`)
+
+NOTE: `<number>` is the number of nodes in **each zone** (3 zones total).
 
 #### Scale the workloads
 
@@ -533,9 +533,9 @@ Simply update `spec.version` in yaml and `make <your choice of topology>`, then 
 
 NOTE: downgrade is **NOT** supported 降级是不支持的
 
-We have always set `spec.nodeSets.updateStrategy.changeBudget.maxUnavailable` smaller than `spec.nodeSets.count`, usually `N - 1`. If the `count` is `1`, then set the `maxUnavailable` to `-1`.
+Production templates configure cluster-level `spec.updateStrategy.changeBudget` (`maxSurge: 1`, `maxUnavailable: 1`) and `spec.volumeClaimDeletePolicy: DeleteOnScaledownOnly`, alongside ECK's managed `PodDisruptionBudget` and `PriorityClass` tiers (`es-master-critical`, `es-data-high`, `es-client-medium`).
 
-In case if you have 3 master nodes across 3 zones and defined in 3 nodeSets, you do not have to worry about they may offline at the same time. The ECK operator could handle that very well :)
+With 3 dedicated master nodes spread across 3 zones (`zone-a/b/c-master`), ECK upgrades one node at a time while preserving Raft quorum.
 
 #### Troubleshooting 升级过程中的问题排查
 
@@ -556,22 +556,23 @@ git pull
 
 **Cautious:** deleteing the unassigned shard is the one last bet to fix your cluster health. You should always try to reaasign or recover the data instead. Here lets only focus on deletion.
 
-- check unassigned shards
+- check unassigned shards & allocation explanation first (always attempt reroute/recovery before deleting):
 
-```
-curl --user elastic:<passwod> -XGET http://<elastichost>:9200/_cluster/health?pretty | grep unassigned_shards
-```
-
-- retriev unassigned shards
-
-```
-curl -XGET http://<elastichost>:9200/_cat/shards | grep UNASSIGNED | awk {'print $1'}
+```shell
+curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cluster/allocation/explain?pretty"
+curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cluster/health?pretty" | grep unassigned_shards
 ```
 
-- do it :)
+- inspect unassigned shards:
 
+```shell
+curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cat/shards?v" | grep UNASSIGNED
 ```
-curl -XGET http://<elastichost>:9200/_cat/shards | grep UNASSIGNED | awk {'print $1'} | xargs -i curl -XDELETE "http://<elastichost>:9200/{}"
+
+- as a last resort, explicitly delete only the verified broken index by name:
+
+```shell
+curl -k -u "elastic:<password>" -XDELETE "https://<elastichost>:9200/<specific-index-name>"
 ```
 
 #### Clean up
