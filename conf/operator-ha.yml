@@ -1,0 +1,11 @@
+# PodDisruptionBudget for HA ECK Operator (paired with scaling replicas to 2 in bin/gke.sh)
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: elastic-operator-pdb
+  namespace: elastic-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      control-plane: elastic-operator

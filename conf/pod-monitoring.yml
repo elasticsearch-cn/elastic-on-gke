@@ -1,0 +1,20 @@
+# Google Cloud Managed Service for Prometheus (GMP) PodMonitoring for ECK Operator metrics.
+# Prerequisite: upstream conf/operator.yaml ships with `metrics-port: 0` (disabled).
+# To expose ECK operator metrics on port 8080, set `metrics-port: 8080` in the
+# `elastic-operator` ConfigMap (namespace `elastic-system`) and restart the operator pods.
+#
+# To also scrape Elasticsearch node/index/JVM metrics into GMP, deploy prometheus-community's
+# elasticsearch-exporter or Elastic Agent / OTel Collector with an analogous PodMonitoring.
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: eck-operator-metrics
+  namespace: elastic-system
+spec:
+  selector:
+    matchLabels:
+      control-plane: elastic-operator
+  endpoints:
+    - port: 8080
+      interval: 30s
+      path: /metrics

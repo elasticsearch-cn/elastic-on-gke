@@ -4,12 +4,12 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: agents.agent.k8s.elastic.co
 spec:
   group: agent.k8s.elastic.co
@@ -212,13 +212,26 @@ spec:
                   Due to existing limitations, only a single ES cluster is currently supported.
                 items:
                   properties:
+                    authenticationMode:
+                      description: |-
+                        AuthenticationMode controls how this component authenticates to Elasticsearch.
+                        Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                        PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                        spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                        PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                        Elastic Maps Server 9.6.0+.
+                      enum:
+                      - Credentials
+                      - PKI
+                      type: string
                     clientCertificateSecretName:
                       description: |-
                         ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                         (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                         This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                         If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                        client certificate.
+                        client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                        public key of this certificate.
                       type: string
                     name:
                       description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -970,8 +983,8 @@ spec:
                                 * An existing PVC (PersistentVolumeClaim)
                                 If the provisioner or an external controller can support the specified data source,
                                 it will create a new volume based on the contents of the specified data source.
-                                When the AnyVolumeDataSource feature gate is enabled, dataSource contents will be copied to dataSourceRef,
-                                and dataSourceRef contents will be copied to dataSource when dataSourceRef.namespace is not specified.
+                                dataSource contents will be copied to dataSourceRef, and dataSourceRef contents will be
+                                copied to dataSource when dataSourceRef.namespace is not specified.
                                 If the namespace is specified, then dataSourceRef will not be copied to dataSource.
                               properties:
                                 apiGroup:
@@ -1014,7 +1027,6 @@ spec:
                                   specified.
                                 * While dataSource only allows local objects, dataSourceRef allows objects
                                   in any namespaces.
-                                (Beta) Using this field requires the AnyVolumeDataSource feature gate to be enabled.
                                 (Alpha) Using the namespace field of dataSourceRef requires the CrossNamespaceVolumeDataSource feature gate to be enabled.
                               properties:
                                 apiGroup:
@@ -1216,18 +1228,19 @@ spec:
     storage: true
     subresources:
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: apmservers.apm.k8s.elastic.co
 spec:
   group: apm.k8s.elastic.co
@@ -1293,13 +1306,26 @@ spec:
               elasticsearchRef:
                 description: ElasticsearchRef is a reference to the output Elasticsearch cluster running in the same Kubernetes cluster.
                 properties:
+                  authenticationMode:
+                    description: |-
+                      AuthenticationMode controls how this component authenticates to Elasticsearch.
+                      Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                      PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                      spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                      PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                      Elastic Maps Server 9.6.0+.
+                    enum:
+                    - Credentials
+                    - PKI
+                    type: string
                   clientCertificateSecretName:
                     description: |-
                       ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                       (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                       This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                       If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                      client certificate.
+                      client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                      public key of this certificate.
                     type: string
                   name:
                     description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -2497,18 +2523,19 @@ spec:
         type: object
     served: false
     storage: false
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: autoopsagentpolicies.autoops.k8s.elastic.co
 spec:
   group: autoops.k8s.elastic.co
@@ -2567,7 +2594,6 @@ spec:
                       Required when connecting via Cloud Connect. The secret must contain:
                       - `cloud-connected-mode-api-key`: Cloud Connected Mode API key
                       - `autoops-otel-url`: AutoOps OpenTelemetry endpoint URL
-                      - `autoops-token`: AutoOps authentication token
                       - `cloud-connected-mode-api-url`: (optional) Cloud Connected Mode API URL
                       This field cannot be used in combination with `name`.
                     type: string
@@ -2866,18 +2892,19 @@ spec:
     storage: true
     subresources:
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: beats.beat.k8s.elastic.co
 spec:
   group: beat.k8s.elastic.co
@@ -3081,13 +3108,26 @@ spec:
               elasticsearchRef:
                 description: ElasticsearchRef is a reference to an Elasticsearch cluster running in the same Kubernetes cluster.
                 properties:
+                  authenticationMode:
+                    description: |-
+                      AuthenticationMode controls how this component authenticates to Elasticsearch.
+                      Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                      PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                      spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                      PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                      Elastic Maps Server 9.6.0+.
+                    enum:
+                    - Credentials
+                    - PKI
+                    type: string
                   clientCertificateSecretName:
                     description: |-
                       ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                       (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                       This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                       If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                      client certificate.
+                      client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                      public key of this certificate.
                     type: string
                   name:
                     description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -3424,18 +3464,19 @@ spec:
     storage: true
     subresources:
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: elasticmapsservers.maps.k8s.elastic.co
 spec:
   group: maps.k8s.elastic.co
@@ -3510,13 +3551,26 @@ spec:
               elasticsearchRef:
                 description: ElasticsearchRef is a reference to an Elasticsearch cluster running in the same Kubernetes cluster.
                 properties:
+                  authenticationMode:
+                    description: |-
+                      AuthenticationMode controls how this component authenticates to Elasticsearch.
+                      Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                      PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                      spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                      PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                      Elastic Maps Server 9.6.0+.
+                    enum:
+                    - Credentials
+                    - PKI
+                    type: string
                   clientCertificateSecretName:
                     description: |-
                       ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                       (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                       This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                       If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                      client certificate.
+                      client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                      public key of this certificate.
                     type: string
                   name:
                     description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -4103,18 +4157,19 @@ spec:
         specReplicasPath: .spec.count
         statusReplicasPath: .status.count
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: elasticsearchautoscalers.autoscaling.k8s.elastic.co
 spec:
   group: autoscaling.k8s.elastic.co
@@ -4422,18 +4477,19 @@ spec:
     storage: true
     subresources:
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: elasticsearches.elasticsearch.k8s.elastic.co
 spec:
   group: elasticsearch.k8s.elastic.co
@@ -4507,6 +4563,16 @@ spec:
                           type: string
                       type: object
                     type: array
+                  pki:
+                    description: PKI configures the ECK-managed PKI realm.
+                    properties:
+                      enabled:
+                        description: |-
+                          Enabled specifies whether to configure the ECK-managed PKI realm, which components with
+                          elasticsearchRef.authenticationMode: PKI use to authenticate with their TLS client certificate.
+                          Requires Elasticsearch 9.6.0+ and spec.http.tls.client.authentication.
+                        type: boolean
+                    type: object
                   roles:
                     description: Roles to propagate to the Elasticsearch cluster.
                     items:
@@ -5021,7 +5087,12 @@ spec:
                     type: object
                 type: object
               nodeSets:
-                description: NodeSets allow specifying groups of Elasticsearch nodes sharing the same configuration and Pod templates.
+                description: |-
+                  NodeSets allow specifying groups of Elasticsearch nodes sharing the same configuration and Pod templates.
+                  The list is keyed by nodeSet name so that Server-Side Apply tracks field ownership per nodeSet
+                  and per field. Without this the list would default to atomic, and any write by the operator
+                  (for example the autoscaling controller updating a node count) would claim ownership of the
+                  whole nodeSets tree, conflicting with tools such as Helm that manage the rest of the spec.
                 items:
                   description: NodeSet is the specification for a group of Elasticsearch nodes sharing the same configuration and a Pod template.
                   properties:
@@ -5045,7 +5116,9 @@ spec:
                       type: object
                       x-kubernetes-preserve-unknown-fields: true
                     resources:
-                      description: Resources specifies the resource requests and limits (CPU and Memory only) for the Elasticsearch nodes in this NodeSet. When set, these override the resource requests and limits set in the PodTemplate for the primary Elasticsearch container. To set the resources for other containers, use the PodTemplate.Spec.Containers[].Resources field.
+                      description: |-
+                        Resources specifies the resource requests and limits (CPU and Memory only) for the Elasticsearch nodes in this NodeSet. When set, these override the resource requests and limits set in the PodTemplate for the primary Elasticsearch container. To set the resources for other containers, use the PodTemplate.Spec.Containers[].Resources field.
+                        It also carries the storage request applied to this NodeSet's data volume claim.
                       properties:
                         limits:
                           description: Limits is the shorthand for the main container's CPU and memory limits.
@@ -5109,6 +5182,22 @@ spec:
                               pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                               x-kubernetes-int-or-string: true
                           type: object
+                        storage:
+                          anyOf:
+                          - type: integer
+                          - type: string
+                          description: |-
+                            Storage overrides the storage request of this NodeSet's data volume claim: the claim named
+                            "elasticsearch-data" if present, otherwise the single claim when exactly one is declared. A
+                            nil value means "do not override", so any storage request already set in
+                            VolumeClaimTemplates is passed through unchanged. A non-nil value wins over the claim's own
+                            request.
+
+                            This is the field the autoscaling controller writes. Keeping it out of VolumeClaimTemplates
+                            leaves that list, and therefore the storage class and access modes, owned solely by whoever
+                            declares it.
+                          pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                          x-kubernetes-int-or-string: true
                       type: object
                     volumeClaimTemplates:
                       description: |-
@@ -5175,8 +5264,8 @@ spec:
                                   * An existing PVC (PersistentVolumeClaim)
                                   If the provisioner or an external controller can support the specified data source,
                                   it will create a new volume based on the contents of the specified data source.
-                                  When the AnyVolumeDataSource feature gate is enabled, dataSource contents will be copied to dataSourceRef,
-                                  and dataSourceRef contents will be copied to dataSource when dataSourceRef.namespace is not specified.
+                                  dataSource contents will be copied to dataSourceRef, and dataSourceRef contents will be
+                                  copied to dataSource when dataSourceRef.namespace is not specified.
                                   If the namespace is specified, then dataSourceRef will not be copied to dataSource.
                                 properties:
                                   apiGroup:
@@ -5219,7 +5308,6 @@ spec:
                                     specified.
                                   * While dataSource only allows local objects, dataSourceRef allows objects
                                     in any namespaces.
-                                  (Beta) Using this field requires the AnyVolumeDataSource feature gate to be enabled.
                                   (Alpha) Using the namespace field of dataSourceRef requires the CrossNamespaceVolumeDataSource feature gate to be enabled.
                                 properties:
                                   apiGroup:
@@ -5373,6 +5461,9 @@ spec:
                   type: object
                 minItems: 1
                 type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               podDisruptionBudget:
                 description: |-
                   PodDisruptionBudget provides access to the default Pod disruption budget(s) for the Elasticsearch cluster.
@@ -5418,7 +5509,7 @@ spec:
                         - type: integer
                         - type: string
                         description: |-
-                          An eviction is allowed if at most "maxUnavailable" pods selected by
+                          maxUnavailable indicates that an eviction is allowed if at most "maxUnavailable" pods selected by
                           "selector" are unavailable after the eviction, i.e. even in absence of
                           the evicted pod. For example, one can prevent all voluntary evictions
                           by specifying 0. This is a mutually exclusive setting with "minAvailable".
@@ -5428,14 +5519,14 @@ spec:
                         - type: integer
                         - type: string
                         description: |-
-                          An eviction is allowed if at least "minAvailable" pods selected by
+                          minAvailable indicates that an eviction is allowed if at least "minAvailable" pods selected by
                           "selector" will still be available after the eviction, i.e. even in the
                           absence of the evicted pod.  So for example you can prevent all voluntary
                           evictions by specifying "100%".
                         x-kubernetes-int-or-string: true
                       selector:
                         description: |-
-                          Label query over pods whose evictions are managed by the disruption
+                          selector is a label query over pods whose evictions are managed by the disruption
                           budget.
                           A null selector will match no pods, while an empty ({}) selector will select
                           all pods within the namespace.
@@ -5483,7 +5574,7 @@ spec:
                         x-kubernetes-map-type: atomic
                       unhealthyPodEvictionPolicy:
                         description: |-
-                          UnhealthyPodEvictionPolicy defines the criteria for when unhealthy pods
+                          unhealthyPodEvictionPolicy defines the criteria for when unhealthy pods
                           should be considered for eviction. Current implementation considers healthy pods,
                           as pods that have status.conditions item with type="Ready",status="True".
 
@@ -6390,6 +6481,7 @@ spec:
                           trusted authorities in PEM format. The certificates need to be in a file called `ca.crt`.
                         properties:
                           configMapName:
+                            description: ConfigMapName is the name of the config map.
                             type: string
                         type: object
                       otherNameSuffix:
@@ -6466,7 +6558,15 @@ spec:
                 format: int32
                 type: integer
               conditions:
-                description: Conditions holds the current service state of an Elasticsearch cluster.
+                description: |-
+                  Conditions holds the current service state of an Elasticsearch cluster.
+                  ResourcesAwareManagement reports whether the operator could compute CPU, memory, and storage
+                  for the Elasticsearch Desired Nodes API. Present only for Elasticsearch 8.3 and later.
+                  True means resources were calculated and the operator will attempt to publish Desired Nodes when
+                  Elasticsearch is reachable. False means calculation failed for at least one NodeSet; the operator
+                  then attempts to clear Desired Nodes when Elasticsearch is reachable. The condition reflects
+                  resource calculation, not whether a Desired Nodes API call has already succeeded. The Elasticsearch
+                  resource is still reconciled.
                 items:
                   description: Condition represents the ECK resource's condition.
                   properties:
@@ -7168,8 +7268,8 @@ spec:
                                   * An existing PVC (PersistentVolumeClaim)
                                   If the provisioner or an external controller can support the specified data source,
                                   it will create a new volume based on the contents of the specified data source.
-                                  When the AnyVolumeDataSource feature gate is enabled, dataSource contents will be copied to dataSourceRef,
-                                  and dataSourceRef contents will be copied to dataSource when dataSourceRef.namespace is not specified.
+                                  dataSource contents will be copied to dataSourceRef, and dataSourceRef contents will be
+                                  copied to dataSource when dataSourceRef.namespace is not specified.
                                   If the namespace is specified, then dataSourceRef will not be copied to dataSource.
                                 properties:
                                   apiGroup:
@@ -7212,7 +7312,6 @@ spec:
                                     specified.
                                   * While dataSource only allows local objects, dataSourceRef allows objects
                                     in any namespaces.
-                                  (Beta) Using this field requires the AnyVolumeDataSource feature gate to be enabled.
                                   (Alpha) Using the namespace field of dataSourceRef requires the CrossNamespaceVolumeDataSource feature gate to be enabled.
                                 properties:
                                   apiGroup:
@@ -7385,7 +7484,7 @@ spec:
                         - type: integer
                         - type: string
                         description: |-
-                          An eviction is allowed if at most "maxUnavailable" pods selected by
+                          maxUnavailable indicates that an eviction is allowed if at most "maxUnavailable" pods selected by
                           "selector" are unavailable after the eviction, i.e. even in absence of
                           the evicted pod. For example, one can prevent all voluntary evictions
                           by specifying 0. This is a mutually exclusive setting with "minAvailable".
@@ -7395,14 +7494,14 @@ spec:
                         - type: integer
                         - type: string
                         description: |-
-                          An eviction is allowed if at least "minAvailable" pods selected by
+                          minAvailable indicates that an eviction is allowed if at least "minAvailable" pods selected by
                           "selector" will still be available after the eviction, i.e. even in the
                           absence of the evicted pod.  So for example you can prevent all voluntary
                           evictions by specifying "100%".
                         x-kubernetes-int-or-string: true
                       selector:
                         description: |-
-                          Label query over pods whose evictions are managed by the disruption
+                          selector is a label query over pods whose evictions are managed by the disruption
                           budget.
                           A null selector selects no pods.
                           An empty selector ({}) also selects no pods, which differs from standard behavior of selecting all pods.
@@ -7451,7 +7550,7 @@ spec:
                         x-kubernetes-map-type: atomic
                       unhealthyPodEvictionPolicy:
                         description: |-
-                          UnhealthyPodEvictionPolicy defines the criteria for when unhealthy pods
+                          unhealthyPodEvictionPolicy defines the criteria for when unhealthy pods
                           should be considered for eviction. Current implementation considers healthy pods,
                           as pods that have status.conditions item with type="Ready",status="True".
 
@@ -7561,18 +7660,19 @@ spec:
         type: object
     served: false
     storage: false
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: enterprisesearches.enterprisesearch.k8s.elastic.co
 spec:
   group: enterprisesearch.k8s.elastic.co
@@ -7647,13 +7747,26 @@ spec:
               elasticsearchRef:
                 description: ElasticsearchRef is a reference to the Elasticsearch cluster running in the same Kubernetes cluster.
                 properties:
+                  authenticationMode:
+                    description: |-
+                      AuthenticationMode controls how this component authenticates to Elasticsearch.
+                      Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                      PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                      spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                      PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                      Elastic Maps Server 9.6.0+.
+                    enum:
+                    - Credentials
+                    - PKI
+                    type: string
                   clientCertificateSecretName:
                     description: |-
                       ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                       (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                       This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                       If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                      client certificate.
+                      client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                      public key of this certificate.
                     type: string
                   name:
                     description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -8806,18 +8919,19 @@ spec:
     storage: false
     subresources:
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: kibanas.kibana.k8s.elastic.co
 spec:
   group: kibana.k8s.elastic.co
@@ -8872,6 +8986,103 @@ spec:
           spec:
             description: KibanaSpec holds the specification of a Kibana instance.
             properties:
+              backgroundTasks:
+                description: |-
+                  BackgroundTasks, when set, runs background task execution (node.roles: ["background_tasks"])
+                  in a dedicated Deployment and pins the primary Deployment to node.roles: ["ui"].
+                  When nil, Kibana runs a single Deployment with all roles.
+                  Requires Kibana >= 8.16.0 and an Enterprise license.
+                properties:
+                  config:
+                    description: |-
+                      Config holds Kibana configuration specific to the background tasks pool.
+                      The node.roles setting is managed by ECK and must not be set here.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  count:
+                    description: |-
+                      Count of background task Kibana instances. When nil, ECK does not manage the replica count
+                      of the Deployment, allowing an HPA to target it directly.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  podTemplate:
+                    description: |-
+                      PodTemplate provides customization options for the background tasks pool pods.
+                      It is applied as a strategic-merge overlay on top of spec.podTemplate.
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  resources:
+                    description: |-
+                      Resources provides a shorthand to set CPU and Memory resources on the Kibana container in the
+                      background tasks pool. When set, these values override any CPU or memory resource settings
+                      specified in PodTemplate for the primary Kibana container. To set resources on other containers,
+                      use PodTemplate.
+                    properties:
+                      limits:
+                        description: Limits is the shorthand for the main container's CPU and memory limits.
+                        properties:
+                          cpu:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              CPU overrides the main container's CPU request/limit when the parent Resources
+                              is merged into a PodTemplate. A nil value means "do not override": any CPU
+                              value already set on the main container in the PodTemplate is passed through
+                              unchanged. Setting this field to nil does not unset a CPU value present in
+                              the PodTemplate; to remove it, edit the PodTemplate's container resources.
+                              A non-nil value wins over the PodTemplate's CPU, including an explicit zero quantity.
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          memory:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              Memory overrides the main container's memory request/limit when the parent
+                              Resources is merged into a PodTemplate. A nil value means "do not override":
+                              any memory value already set on the main container in the PodTemplate is
+                              passed through unchanged. Setting this field to nil does not unset a memory
+                              value present in the PodTemplate; to remove it, edit the PodTemplate's
+                              container resources.
+                              A non-nil value wins over the PodTemplate's memory, including an explicit zero quantity.
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                        type: object
+                      requests:
+                        description: Requests is the shorthand for the main container's CPU and memory requests.
+                        properties:
+                          cpu:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              CPU overrides the main container's CPU request/limit when the parent Resources
+                              is merged into a PodTemplate. A nil value means "do not override": any CPU
+                              value already set on the main container in the PodTemplate is passed through
+                              unchanged. Setting this field to nil does not unset a CPU value present in
+                              the PodTemplate; to remove it, edit the PodTemplate's container resources.
+                              A non-nil value wins over the PodTemplate's CPU, including an explicit zero quantity.
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                          memory:
+                            anyOf:
+                            - type: integer
+                            - type: string
+                            description: |-
+                              Memory overrides the main container's memory request/limit when the parent
+                              Resources is merged into a PodTemplate. A nil value means "do not override":
+                              any memory value already set on the main container in the PodTemplate is
+                              passed through unchanged. Setting this field to nil does not unset a memory
+                              value present in the PodTemplate; to remove it, edit the PodTemplate's
+                              container resources.
+                              A non-nil value wins over the PodTemplate's memory, including an explicit zero quantity.
+                            pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                            x-kubernetes-int-or-string: true
+                        type: object
+                    type: object
+                type: object
               config:
                 description: 'Config holds the Kibana configuration. See: https://www.elastic.co/docs/reference/kibana/configuration-reference'
                 type: object
@@ -8883,13 +9094,26 @@ spec:
               elasticsearchRef:
                 description: ElasticsearchRef is a reference to an Elasticsearch cluster running in the same Kubernetes cluster.
                 properties:
+                  authenticationMode:
+                    description: |-
+                      AuthenticationMode controls how this component authenticates to Elasticsearch.
+                      Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                      PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                      spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                      PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                      Elastic Maps Server 9.6.0+.
+                    enum:
+                    - Credentials
+                    - PKI
+                    type: string
                   clientCertificateSecretName:
                     description: |-
                       ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                       (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                       This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                       If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                      client certificate.
+                      client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                      public key of this certificate.
                     type: string
                   name:
                     description: Name of an existing Kubernetes object corresponding to an Elastic resource managed by ECK.
@@ -9639,6 +9863,102 @@ spec:
               packageRegistryAssociationStatus:
                 description: PackageRegistryAssociationStatus is the status of any auto-linking to Elastic Package Registry.
                 type: string
+              pools:
+                description: |-
+                  Pools reports the state of the background tasks and primary Deployments.
+                  The background tasks pool status is only set when spec.backgroundTasks is configured.
+                properties:
+                  backgroundTasks:
+                    description: |-
+                      BackgroundTasks reports the state of the background tasks Deployment.
+                      Only set when spec.backgroundTasks is configured.
+                    properties:
+                      availableNodes:
+                        description: AvailableNodes is the number of available replicas in the deployment.
+                        format: int32
+                        type: integer
+                      conditions:
+                        description: Conditions holds the current service state of the deployment.
+                        items:
+                          description: Condition represents the ECK resource's condition.
+                          properties:
+                            lastTransitionTime:
+                              format: date-time
+                              type: string
+                            message:
+                              type: string
+                            status:
+                              type: string
+                            type:
+                              description: ConditionType defines the condition of a resource.
+                              type: string
+                          required:
+                          - status
+                          - type
+                          type: object
+                        type: array
+                      count:
+                        description: Count corresponds to Scale.Status.Replicas, which is the actual number of observed instances of the scaled object.
+                        format: int32
+                        type: integer
+                      health:
+                        description: Health of the deployment.
+                        type: string
+                      selector:
+                        description: Selector is the label selector used to find all pods.
+                        type: string
+                      version:
+                        description: |-
+                          Version of the stack resource currently running. During version upgrades, multiple versions may run
+                          in parallel: this value specifies the lowest version currently running.
+                        type: string
+                    type: object
+                  primary:
+                    description: |-
+                      Primary reports the state of the primary Deployment.
+                      Always set, also when spec.backgroundTasks is not configured.
+                    properties:
+                      availableNodes:
+                        description: AvailableNodes is the number of available replicas in the deployment.
+                        format: int32
+                        type: integer
+                      conditions:
+                        description: Conditions holds the current service state of the deployment.
+                        items:
+                          description: Condition represents the ECK resource's condition.
+                          properties:
+                            lastTransitionTime:
+                              format: date-time
+                              type: string
+                            message:
+                              type: string
+                            status:
+                              type: string
+                            type:
+                              description: ConditionType defines the condition of a resource.
+                              type: string
+                          required:
+                          - status
+                          - type
+                          type: object
+                        type: array
+                      count:
+                        description: Count corresponds to Scale.Status.Replicas, which is the actual number of observed instances of the scaled object.
+                        format: int32
+                        type: integer
+                      health:
+                        description: Health of the deployment.
+                        type: string
+                      selector:
+                        description: Selector is the label selector used to find all pods.
+                        type: string
+                      version:
+                        description: |-
+                          Version of the stack resource currently running. During version upgrades, multiple versions may run
+                          in parallel: this value specifies the lowest version currently running.
+                        type: string
+                    type: object
+                type: object
               selector:
                 description: Selector is the label selector used to find all pods.
                 type: string
@@ -9653,9 +9973,9 @@ spec:
     storage: true
     subresources:
       scale:
-        labelSelectorPath: .status.selector
+        labelSelectorPath: .status.pools.primary.selector
         specReplicasPath: .spec.count
-        statusReplicasPath: .status.count
+        statusReplicasPath: .status.pools.primary.count
       status: {}
   - additionalPrinterColumns:
     - jsonPath: .status.health
@@ -10191,18 +10511,19 @@ spec:
         type: object
     served: false
     storage: false
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: logstashes.logstash.k8s.elastic.co
 spec:
   group: logstash.k8s.elastic.co
@@ -10284,13 +10605,26 @@ spec:
                 items:
                   description: ElasticsearchCluster is a named reference to an Elasticsearch cluster which can be used in a Logstash pipeline.
                   properties:
+                    authenticationMode:
+                      description: |-
+                        AuthenticationMode controls how this component authenticates to Elasticsearch.
+                        Credentials uses a service account token or a username and password. This is used when the field is omitted.
+                        PKI uses the TLS client certificate instead, and requires Elasticsearch 9.6.0+ with
+                        spec.http.tls.client.authentication and spec.auth.pki.enabled. Otherwise the association remains Pending.
+                        PKI is rejected for Enterprise Search and for Fleet-managed Elastic Agents and Fleet Server, and requires
+                        Elastic Maps Server 9.6.0+.
+                      enum:
+                      - Credentials
+                      - PKI
+                      type: string
                     clientCertificateSecretName:
                       description: |-
                         ClientCertificateSecretName is the name of an existing Kubernetes secret containing a client certificate
                         (tls.crt) and private key (tls.key) for client authentication to the referenced resource.
                         This field is only relevant when the referenced Elasticsearch cluster has client authentication enabled.
                         If not specified and the referenced resource requires client authentication, ECK will auto-generate a
-                        client certificate.
+                        client certificate. When authenticationMode is PKI, ECK binds the Elasticsearch role mapping to the
+                        public key of this certificate.
                       type: string
                     clusterName:
                       description: |-
@@ -10422,10 +10756,13 @@ spec:
                 x-kubernetes-preserve-unknown-fields: true
               pipelinesRef:
                 description: |-
-                  PipelinesRef contains a reference to an existing Kubernetes Secret holding the Logstash Pipelines.
+                  PipelinesRef contains a reference to an existing Kubernetes Secret or ConfigMap holding the Logstash Pipelines.
                   Logstash pipelines must be specified as yaml, under a single "pipelines.yml" entry. At most one of [`Pipelines`, `PipelinesRef`]
-                  can be specified.
+                  can be specified. Within PipelinesRef, at most one of [`secretName`, `configMapName`] can be set.
                 properties:
+                  configMapName:
+                    description: ConfigMapName is the name of the config map.
+                    type: string
                   secretName:
                     description: SecretName is the name of the secret.
                     type: string
@@ -11062,8 +11399,8 @@ spec:
                             * An existing PVC (PersistentVolumeClaim)
                             If the provisioner or an external controller can support the specified data source,
                             it will create a new volume based on the contents of the specified data source.
-                            When the AnyVolumeDataSource feature gate is enabled, dataSource contents will be copied to dataSourceRef,
-                            and dataSourceRef contents will be copied to dataSource when dataSourceRef.namespace is not specified.
+                            dataSource contents will be copied to dataSourceRef, and dataSourceRef contents will be
+                            copied to dataSource when dataSourceRef.namespace is not specified.
                             If the namespace is specified, then dataSourceRef will not be copied to dataSource.
                           properties:
                             apiGroup:
@@ -11106,7 +11443,6 @@ spec:
                               specified.
                             * While dataSource only allows local objects, dataSourceRef allows objects
                               in any namespaces.
-                            (Beta) Using this field requires the AnyVolumeDataSource feature gate to be enabled.
                             (Alpha) Using the namespace field of dataSourceRef requires the CrossNamespaceVolumeDataSource feature gate to be enabled.
                           properties:
                             apiGroup:
@@ -11325,6 +11661,59 @@ spec:
                             currentVolumeAttributesClassName is the current name of the VolumeAttributesClass the PVC is using.
                             When unset, there is no VolumeAttributeClass applied to this PersistentVolumeClaim
                           type: string
+                        healthStatus:
+                          description: |-
+                            healthStatus contains the latest controller-reported health information
+                            for the volume bound to this claim.
+                          properties:
+                            healthConditions:
+                              description: |-
+                                conditions is the set of adverse conditions reported by
+                                the CSI controller plugin. An empty list means no adverse condition.
+                                At most 16 conditions may be reported.
+                              items:
+                                description: VolumeHealthCondition represents an adverse health condition reported for a volume.
+                                properties:
+                                  message:
+                                    description: |-
+                                      message is a human-readable description.
+                                      Maximum permitted length of a message is 1024 bytes.
+                                    type: string
+                                  reason:
+                                    description: |-
+                                      reason is a brief CamelCase machine-parseable reason.
+                                      Together with status it forms the unique identity of a condition entry.
+                                      Maximum permitted length of a reason is 256 bytes.
+                                    minLength: 1
+                                    type: string
+                                  status:
+                                    description: |-
+                                      status is the machine-parseable health category.
+                                      Possible values:
+                                      - "Inaccessible": the volume cannot be accessed.
+                                      - "DataLoss": data loss has been detected on the volume.
+                                      - "Degraded": the volume is functioning with reduced capability.
+                                    enum:
+                                    - DataLoss
+                                    - Degraded
+                                    - Inaccessible
+                                    minLength: 1
+                                    type: string
+                                required:
+                                - reason
+                                - status
+                                type: object
+                              maxItems: 16
+                              type: array
+                              x-kubernetes-list-map-keys:
+                              - status
+                              - reason
+                              x-kubernetes-list-type: map
+                            lastTransitionTime:
+                              description: lastTransitionTime is when the current set of conditions first appeared.
+                              format: date-time
+                              type: string
+                          type: object
                         modifyVolumeStatus:
                           description: |-
                             ModifyVolumeStatus represents the status object of ControllerModifyVolume operation.
@@ -11418,18 +11807,19 @@ spec:
         specReplicasPath: .spec.count
         statusReplicasPath: .status.expectedNodes
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: packageregistries.packageregistry.k8s.elastic.co
 spec:
   group: packageregistry.k8s.elastic.co
@@ -12053,18 +12443,19 @@ spec:
         specReplicasPath: .spec.count
         statusReplicasPath: .status.count
       status: {}
+
 ---
 # Source: eck-operator-crds/templates/all-crds.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.21.0
+    controller-gen.kubebuilder.io/version: v0.23.0
     helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/instance: 'elastic-operator'
     app.kubernetes.io/name: 'eck-operator-crds'
-    app.kubernetes.io/version: '3.5.0'
+    app.kubernetes.io/version: '3.6.0'
   name: stackconfigpolicies.stackconfigpolicy.k8s.elastic.co
 spec:
   group: stackconfigpolicy.k8s.elastic.co
