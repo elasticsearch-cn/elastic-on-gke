@@ -1,12 +1,149 @@
+# StorageClasses for Elasticsearch on GKE (pd.csi.storage.gke.io)
+# Production classes use reclaimPolicy: Retain and mountOptions: [noatime] to prevent
+# accidental data loss and avoid unnecessary inode access-time writes on Lucene segments.
+#
+# Note on machine compatibility:
+# - C3 / C3D / N4 support hyperdisk-balanced, hyperdisk-balanced-high-availability,
+#   and (on C3/C3D) pd-ssd / pd-balanced. They do NOT support pd-standard (HDD).
+# - pd-extreme is zonal-only on GCP (does not support replication-type: regional-pd).
+#   For regional high-performance storage, use dingo-hyperdisk-balanced-ha.
+
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-    name: dingo-pdssd-extreme
+  name: dingo-hyperdisk-balanced
 provisioner: pd.csi.storage.gke.io
 parameters:
-    type: pd-extreme
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: none
+  type: hyperdisk-balanced
+  csi.storage.k8s.io/fstype: ext4
+  provisioned-iops-on-create: "6000"
+  provisioned-throughput-on-create: "300Mi"
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-hyperdisk-balanced-high
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: hyperdisk-balanced
+  csi.storage.k8s.io/fstype: ext4
+  provisioned-iops-on-create: "16000"
+  provisioned-throughput-on-create: "800Mi"
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-hyperdisk-balanced-ha
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: hyperdisk-balanced-high-availability
+  csi.storage.k8s.io/fstype: ext4
+  provisioned-iops-on-create: "10000"
+  provisioned-throughput-on-create: "500Mi"
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd-extreme
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-extreme
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: none
+  provisioned-iops-on-create: "30000"
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-ssd
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: none
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd-ha
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-ssd
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: regional-pd
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd-balanced
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-balanced
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: none
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd-balanced-ha
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-balanced
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: regional-pd
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+# Ephemeral demo/PoC StorageClass (reclaimPolicy: Delete for easy cleanup)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-pdssd-balanced-demo
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-balanced
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: none
+mountOptions:
+  - noatime
 reclaimPolicy: Delete
 allowVolumeExpansion: true
 volumeBindingMode: WaitForFirstConsumer
@@ -14,90 +151,29 @@ volumeBindingMode: WaitForFirstConsumer
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-    name: dingo-pdssd-extreme-ha
+  name: dingo-pdhdd
 provisioner: pd.csi.storage.gke.io
 parameters:
-    type: pd-extreme
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: regional-pd
-reclaimPolicy: Delete
+  type: pd-standard
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: none
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
 allowVolumeExpansion: true
 volumeBindingMode: WaitForFirstConsumer
 ---
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
-    name: dingo-pdssd
+  name: dingo-pdhdd-ha
 provisioner: pd.csi.storage.gke.io
 parameters:
-    type: pd-ssd
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: none
-reclaimPolicy: Delete
-allowVolumeExpansion: true
-volumeBindingMode: WaitForFirstConsumer
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-    name: dingo-pdssd-ha
-provisioner: pd.csi.storage.gke.io
-parameters:
-    type: pd-ssd
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: regional-pd
-reclaimPolicy: Delete
-allowVolumeExpansion: true
-volumeBindingMode: WaitForFirstConsumer
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-    name: dingo-pdssd-balanced
-provisioner: pd.csi.storage.gke.io
-parameters:
-    type: pd-balanced
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: none
-reclaimPolicy: Delete
-allowVolumeExpansion: true
-volumeBindingMode: WaitForFirstConsumer
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-    name: dingo-pdssd-balanced-ha
-provisioner: pd.csi.storage.gke.io
-parameters:
-    type: pd-balanced
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: regional-pd
-reclaimPolicy: Delete
-allowVolumeExpansion: true
-volumeBindingMode: WaitForFirstConsumer
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-    name: dingo-pdhdd
-provisioner: pd.csi.storage.gke.io
-parameters:
-    type: pd-standard
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: none
-reclaimPolicy: Delete
-allowVolumeExpansion: true
-volumeBindingMode: WaitForFirstConsumer
----
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-    name: dingo-pdhdd-ha
-provisioner: pd.csi.storage.gke.io
-parameters:
-    type: pd-standard
-    csi.storage.k8s.io/fstype: ext4
-    replication-type: regional-pd
-reclaimPolicy: Delete
+  type: pd-standard
+  csi.storage.k8s.io/fstype: ext4
+  replication-type: regional-pd
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
 allowVolumeExpansion: true
 volumeBindingMode: WaitForFirstConsumer

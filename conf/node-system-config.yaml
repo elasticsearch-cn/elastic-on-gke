@@ -1,0 +1,21 @@
+# GKE Native Node System Config for Production Elasticsearch Node Pools
+# Applied via: gcloud container clusters/node-pools create --system-config-from-file=conf/node-system-config.yaml
+# Replaces the legacy privileged DaemonSet (node-daemon.yml) and SSH sysctl scripts.
+
+kubeletConfig:
+  cpuManagerPolicy: static
+
+linuxConfig:
+  cgroupMode: 'CGROUP_MODE_V2'
+  transparentHugepageEnabled: 'TRANSPARENT_HUGEPAGE_ENABLED_NEVER'
+  transparentHugepageDefrag: 'TRANSPARENT_HUGEPAGE_DEFRAG_NEVER'
+  sysctl:
+    # Required by Elasticsearch 8.16+ for Lucene mmap / hybridfs
+    vm.max_map_count: '1048576'
+    # Minimize swapping under memory pressure (COS has swap disabled by default)
+    vm.swappiness: '1'
+    # High open-file and socket backlog limits for high-concurrency search/ingest
+    fs.file-max: '2097152'
+    net.core.somaxconn: '32768'
+    net.core.netdev_max_backlog: '16384'
+    net.netfilter.nf_conntrack_max: '524288'

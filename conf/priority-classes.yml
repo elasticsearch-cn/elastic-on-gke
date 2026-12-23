@@ -1,0 +1,25 @@
+# PriorityClasses to protect Elasticsearch Master quorum and Data tiers
+# from kubelet preemption/eviction ahead of client or UI workloads.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: es-master-critical
+value: 1000000
+globalDefault: false
+description: "Highest workload priority for Elasticsearch dedicated Master nodes."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: es-data-high
+value: 900000
+globalDefault: false
+description: "High priority for Elasticsearch Hot and Warm Data nodes."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: es-client-medium
+value: 800000
+globalDefault: false
+description: "Medium priority for Elasticsearch Ingest, Coordinating, and ML nodes."

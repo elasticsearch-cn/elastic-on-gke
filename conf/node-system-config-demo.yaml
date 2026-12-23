@@ -1,0 +1,12 @@
+# GKE Native Node System Config for Demo/Dev Node Pools (shared CPU scheduling)
+# Applied via: gcloud container clusters create --system-config-from-file=conf/node-system-config-demo.yaml
+
+linuxConfig:
+  cgroupMode: 'CGROUP_MODE_V2'
+  transparentHugepageEnabled: 'TRANSPARENT_HUGEPAGE_ENABLED_NEVER'
+  transparentHugepageDefrag: 'TRANSPARENT_HUGEPAGE_DEFRAG_NEVER'
+  sysctl:
+    vm.max_map_count: '1048576'
+    vm.swappiness: '1'
+    fs.file-max: '2097152'
+    net.core.somaxconn: '32768'
