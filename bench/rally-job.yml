@@ -1,0 +1,62 @@
+# Official Elastic Rally Kubernetes Benchmark Job
+# Runs inside GKE against dingo-coord-svc:9200 using CA-verified TLS (dingo-es-http-certs-public)
+# with query cache disabled for fair empirical P50/P95/P99 latency and error-rate verification.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: es-rally-bench
+  namespace: default
+  labels:
+    app: es-rally-bench
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: es-rally-bench
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      containers:
+        - name: rally
+          image: elastic/rally:2.11.0
+          env:
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dingo-es-elastic-user
+                  key: elastic
+          command:
+            - /bin/bash
+            - -ec
+          args:
+            - |
+              esrally race \
+                --pipeline=benchmark-only \
+                --target-hosts="https://dingo-coord-svc:9200" \
+                --client-options="use_ssl:true,verify_certs:true,ca_certs:'/mnt/elastic/ca/ca.crt',basic_auth_user:'elastic',basic_auth_password:'${ES_PASSWORD}',timeout:60" \
+                --track="__RALLY_TRACK__" \
+                --challenge="__RALLY_CHALLENGE__" \
+                --track-params="number_of_shards:3,number_of_replicas:1,request_cache_enabled:false" \
+                --on-error=abort
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: es-ca
+              mountPath: /mnt/elastic/ca
+              readOnly: true
+            - name: rally-data
+              mountPath: /rally/.rally
+      volumes:
+        - name: es-ca
+          secret:
+            secretName: dingo-es-http-certs-public
+        - name: rally-data
+          emptyDir: {}

@@ -1,0 +1,111 @@
+# Prometheus Elasticsearch Exporter + GMP PodMonitoring for full Elasticsearch observability.
+# Authenticates using a least-privilege API key (secret `dingo-metrics-api-key`, created by
+# ./bin/bootstrap_ilm_slm.sh) and verifies TLS against ECK's `dingo-es-http-certs-public` CA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elasticsearch-exporter
+  namespace: default
+  labels:
+    app: elasticsearch-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: elasticsearch-exporter
+  template:
+    metadata:
+      labels:
+        app: elasticsearch-exporter
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: default-pool
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+        - name: elasticsearch-exporter
+          image: quay.io/prometheuscommunity/elasticsearch-exporter:v1.8.0
+          args:
+            - "--es.uri=https://dingo-es-http:9200"
+            - "--es.ca=/mnt/elastic/ca/ca.crt"
+            - "--es.all"
+            - "--es.indices"
+            - "--es.shards"
+            - "--es.snapshots"
+            - "--es.timeout=15s"
+          env:
+            - name: ES_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: dingo-metrics-api-key
+                  key: api_key
+          ports:
+            - name: metrics
+              containerPort: 9114
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: es-ca
+              mountPath: /mnt/elastic/ca
+              readOnly: true
+      volumes:
+        - name: es-ca
+          secret:
+            secretName: dingo-es-http-certs-public
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch-exporter
+  namespace: default
+  labels:
+    app: elasticsearch-exporter
+spec:
+  type: ClusterIP
+  selector:
+    app: elasticsearch-exporter
+  ports:
+    - name: metrics
+      port: 9114
+      targetPort: metrics
+      protocol: TCP
+---
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: elasticsearch-exporter-metrics
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: elasticsearch-exporter
+  endpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics

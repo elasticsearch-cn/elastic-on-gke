@@ -177,3 +177,16 @@ mountOptions:
 reclaimPolicy: Retain
 allowVolumeExpansion: true
 volumeBindingMode: WaitForFirstConsumer
+---
+# Optional Local NVMe Persistent Volume StorageClass for HOT_STORAGE_MODE=block
+# (--local-nvme-ssd-block paired with Local Volume Static Provisioner or DirectPV).
+# Allows Hot Data pods to retain data across same-node container restarts.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: dingo-local-nvme
+provisioner: kubernetes.io/no-provisioner
+mountOptions:
+  - noatime
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer

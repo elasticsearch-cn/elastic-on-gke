@@ -1,0 +1,138 @@
+# Google Cloud Managed Service for Prometheus (GMP) Alerting Rules for Elasticsearch on GKE.
+# Covers cluster availability, JVM heap/GC pressure, thread-pool rejections, disk watermarks,
+# Linux CFS CPU throttling, and ECK operator health.
+apiVersion: monitoring.googleapis.com/v1
+kind: Rules
+metadata:
+  name: elasticsearch-slo-alerts
+  namespace: default
+spec:
+  groups:
+    - name: elasticsearch.availability
+      interval: 30s
+      rules:
+        - alert: ElasticsearchClusterRed
+          expr: elasticsearch_cluster_health_status{color="red"} == 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Elasticsearch cluster {{ $labels.cluster }} is RED"
+            description: "One or more primary shards are unassigned for >2m on cluster {{ $labels.cluster }}."
+
+        - alert: ElasticsearchClusterYellow
+          expr: elasticsearch_cluster_health_status{color="yellow"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Elasticsearch cluster {{ $labels.cluster }} is YELLOW"
+            description: "Replica shards are unassigned for >15m (critical risk for Local NVMe Hot tier durability)."
+
+        - alert: ElasticsearchUnassignedShards
+          expr: elasticsearch_cluster_health_unassigned_shards > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Unassigned shards detected on {{ $labels.cluster }}"
+            description: "{{ $value }} shards have remained unassigned for >10m."
+
+    - name: elasticsearch.performance
+      interval: 30s
+      rules:
+        - alert: ElasticsearchHighJvmHeap
+          expr: |
+            (
+              elasticsearch_jvm_memory_used_bytes{area="heap"}
+              / elasticsearch_jvm_memory_max_bytes{area="heap"}
+            ) > 0.85
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High JVM heap on ES node {{ $labels.name }}"
+            description: "JVM heap utilization exceeded 85% for 10m (risk of GC thrashing or circuit breaker trips)."
+
+        - alert: ElasticsearchHighGcPauseRate
+          expr: rate(elasticsearch_jvm_gc_collection_seconds_sum[5m]) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Elevated JVM GC pause rate on ES node {{ $labels.name }}"
+            description: "GC pause time exceeded 500ms/s over 5m on {{ $labels.name }}."
+
+        - alert: ElasticsearchThreadPoolRejections
+          expr: increase(elasticsearch_thread_pool_rejected_count{type=~"write|search|get|bulk"}[5m]) > 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Elasticsearch thread pool rejections ({{ $labels.type }}) on {{ $labels.name }}"
+            description: "{{ $value }} {{ $labels.type }} operations rejected in the last 5m."
+
+        - alert: ElasticsearchCpuThrottling
+          expr: |
+            (
+              rate(container_cpu_cfs_throttled_periods_total{container="elasticsearch"}[5m])
+              / rate(container_cpu_cfs_periods_total{container="elasticsearch"}[5m])
+            ) > 0.05
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CPU CFS throttling on pod {{ $labels.pod }}"
+            description: "More than 5% of CPU periods are throttled; verify kubelet cpuManagerPolicy=static and integer Guaranteed CPU requests."
+
+    - name: elasticsearch.storage
+      interval: 30s
+      rules:
+        - alert: ElasticsearchDiskHighWatermark
+          expr: |
+            (
+              1 - (
+                elasticsearch_filesystem_data_free_bytes
+                / elasticsearch_filesystem_data_size_bytes
+              )
+            ) > 0.85
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Elasticsearch data disk >85% on {{ $labels.name }}"
+            description: "Approaching Elasticsearch high disk watermark (90%). Expand Hyperdisk PVC or review ILM Hot->Warm rollover."
+
+        - alert: ElasticsearchDiskFloodStage
+          expr: |
+            (
+              1 - (
+                elasticsearch_filesystem_data_free_bytes
+                / elasticsearch_filesystem_data_size_bytes
+              )
+            ) > 0.94
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Elasticsearch data disk near flood stage (>94%) on {{ $labels.name }}"
+            description: "Indices will flip to read_only_allow_delete at 95%."
+---
+apiVersion: monitoring.googleapis.com/v1
+kind: Rules
+metadata:
+  name: eck-operator-alerts
+  namespace: elastic-system
+spec:
+  groups:
+    - name: eck.operator
+      interval: 30s
+      rules:
+        - alert: EckOperatorUnavailable
+          expr: sum(up{pod=~"elastic-operator-.*"}) < 1
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ECK operator has no healthy pods"
+            description: "No ECK operator replicas are reporting healthy in elastic-system for >3m."
