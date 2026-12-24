@@ -5,49 +5,49 @@ metadata:
 spec:
   version: 8.19.26
   volumeClaimDeletePolicy: DeleteOnScaledownOnly
-  #http:
-  #  service:
-  #    spec:
-  #      type: LoadBalancer
-  secureSettings:
-    - secretName: gcs-credentials
   nodeSets:
-    - name: dingli
-      count: 1
-      config:
-        node.roles:
-          [master, data, ingest, ml, remote_cluster_client, transform]
-        node.store.allow_mmap: true
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 100Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            ingest: "on"
-            coord: "on"
-        spec:
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 24Gi
-                  cpu: "6"
-                limits:
-                  memory: 24Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms12g -Xmx12g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
+  - name: dingli
+    count: 1
+    config:
+      node.roles:
+      - master
+      - data
+      - ingest
+      - ml
+      - remote_cluster_client
+      - transform
+      node.store.allow_mmap: true
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 100Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          ingest: 'on'
+          coord: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 24Gi
+              cpu: '6'
+            limits:
+              memory: 24Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms12g -Xmx12g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'

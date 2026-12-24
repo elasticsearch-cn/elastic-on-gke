@@ -1,6 +1,10 @@
 # Daily snapshot CronJob targeting the dingo Elasticsearch cluster.
-# Tip: For production retention, pruning, and monitoring, prefer Elasticsearch's
-# built-in Snapshot Lifecycle Management (SLM) policy documented in readme.md.
+# Security hardened:
+# - Verifies TLS against ECK's `dingo-es-http-certs-public` CA (no `-k` / `--insecure`).
+# - Authenticates with a least-privilege API key (`dingo-snapshot-api-key`, `manage_snapshots`
+#   privilege only — minted by `./bin/bootstrap_ilm_slm.sh`) rather than the `elastic` superuser.
+# - Runs non-root with a read-only root filesystem and dropped Linux capabilities.
+# Tip: For native retention/pruning, prefer Elasticsearch SLM configured by `./bin/bootstrap_ilm_slm.sh`.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -13,7 +17,14 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            app: dingo-snapshotter
         spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            fsGroup: 100
           containers:
             - name: snapshotter
               image: curlimages/curl:8.11.1
@@ -24,17 +35,29 @@ spec:
                 limits:
                   cpu: 100m
                   memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
               volumeMounts:
-                - name: es-basic-auth
-                  mountPath: /mnt/elastic/es-basic-auth
+                - name: es-snapshot-api-key
+                  mountPath: /mnt/elastic/api-key
+                  readOnly: true
+                - name: es-ca
+                  mountPath: /mnt/elastic/ca
                   readOnly: true
               command:
                 - /bin/sh
               args:
                 - -ec
-                - 'curl -fsS -k -u "elastic:$(cat /mnt/elastic/es-basic-auth/elastic)" -XPUT "https://dingo-es-http:9200/_snapshot/dingo_gcs_repo/%3Csnapshot-%7Bnow%2Fd%7D%3E"'
+                - 'curl -fsS --cacert /mnt/elastic/ca/ca.crt -H "Authorization: ApiKey $(cat /mnt/elastic/api-key/api_key)" -XPUT "https://dingo-es-http:9200/_snapshot/dingo_gcs_repo/%3Csnapshot-%7Bnow%2Fd%7D%3E"'
           restartPolicy: OnFailure
           volumes:
-            - name: es-basic-auth
+            - name: es-snapshot-api-key
               secret:
-                secretName: dingo-es-elastic-user
+                secretName: dingo-snapshot-api-key
+            - name: es-ca
+              secret:
+                secretName: dingo-es-http-certs-public

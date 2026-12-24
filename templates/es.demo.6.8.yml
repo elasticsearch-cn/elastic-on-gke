@@ -25,7 +25,6 @@ spec:
         index.store.type: hybridfs
         cluster.routing.allocation.awareness.attributes: zone
         node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
       volumeClaimTemplates:
         - metadata:
             name: elasticsearch-data

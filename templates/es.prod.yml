@@ -21,1041 +21,1033 @@ spec:
     changeBudget:
       maxSurge: 1
       maxUnavailable: 1
-  #http:
-  #  service:
-  #    spec:
-  #      type: LoadBalancer
-  secureSettings:
-    - secretName: gcs-credentials
   nodeSets:
-    # =========================================================================
-    # DEDICATED MASTERS (3 zones x 1 node = 3 quorum-safe masters)
-    # =========================================================================
-    - name: zone-a-master
-      count: 1
-      config:
-        node.roles: [master]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 80Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            master: "on"
-        spec:
-          priorityClassName: es-master-critical
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 8Gi
-                  cpu: "2"
-                limits:
-                  memory: 8Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms4g -Xmx4g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-master-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: master
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      master: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-a
-
-    - name: zone-b-master
-      count: 1
-      config:
-        node.roles: [master]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-b
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 80Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            master: "on"
-        spec:
-          priorityClassName: es-master-critical
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 8Gi
-                  cpu: "2"
-                limits:
-                  memory: 8Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms4g -Xmx4g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-master-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: master
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      master: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-b
-
-    - name: zone-c-master
-      count: 1
-      config:
-        node.roles: [master]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-c
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 80Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            master: "on"
-        spec:
-          priorityClassName: es-master-critical
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 8Gi
-                  cpu: "2"
-                limits:
-                  memory: 8Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms4g -Xmx4g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-master-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: master
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      master: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-c
-
-    # =========================================================================
-    # HOT DATA TIER (3 zones x 1 node on c3d-highmem-8-lssd Local NVMe SSD)
-    # =========================================================================
-    - name: zone-a-data-hot
-      count: 1
-      config:
-        node.roles: [data_hot, data_content]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: hot
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-              volumeMounts:
-                - name: elasticsearch-data
-                  mountPath: /usr/share/elasticsearch/data
-          volumes:
-            - name: elasticsearch-data
-              emptyDir: {}
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-hot-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-hot
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: hot
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-a
-
-    - name: zone-b-data-hot
-      count: 1
-      config:
-        node.roles: [data_hot, data_content]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-b
-        xpack.security.authc.anonymous.roles: monitoring_user
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: hot
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-              volumeMounts:
-                - name: elasticsearch-data
-                  mountPath: /usr/share/elasticsearch/data
-          volumes:
-            - name: elasticsearch-data
-              emptyDir: {}
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-hot-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-hot
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: hot
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-b
-
-    - name: zone-c-data-hot
-      count: 1
-      config:
-        node.roles: [data_hot, data_content]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-c
-        xpack.security.authc.anonymous.roles: monitoring_user
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: hot
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-              volumeMounts:
-                - name: elasticsearch-data
-                  mountPath: /usr/share/elasticsearch/data
-          volumes:
-            - name: elasticsearch-data
-              emptyDir: {}
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-hot-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-hot
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: hot
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-c
-
-    # =========================================================================
-    # WARM DATA TIER (3 zones x 1 node on c3-highmem-8 + Hyperdisk Balanced High)
-    # =========================================================================
-    - name: zone-a-data-warm
-      count: 1
-      config:
-        node.roles: [data_warm]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 512Gi
-            storageClassName: dingo-hyperdisk-balanced-high
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: warm
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-warm-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-warm
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: warm
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-a
-
-    - name: zone-b-data-warm
-      count: 1
-      config:
-        node.roles: [data_warm]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-b
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 512Gi
-            storageClassName: dingo-hyperdisk-balanced-high
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: warm
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-warm-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-warm
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: warm
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-b
-
-    - name: zone-c-data-warm
-      count: 1
-      config:
-        node.roles: [data_warm]
-        node.store.allow_mmap: true
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-c
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 512Gi
-            storageClassName: dingo-hyperdisk-balanced-high
-      podTemplate:
-        metadata:
-          labels:
-            data: "on"
-            data-tier: warm
-        spec:
-          priorityClassName: es-data-high
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 52Gi
-                  cpu: "6"
-                limits:
-                  memory: 52Gi
-                  cpu: "6"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms26g -Xmx26g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-data-warm-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: data-warm
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      data-tier: warm
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-c
-
-    # =========================================================================
-    # INGEST NODES (3 zones x 1 node on c3-standard-8 client pool)
-    # =========================================================================
-    - name: zone-a-ingest
-      count: 1
-      config:
-        node.roles: [ingest]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            ingest: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 14Gi
-                  cpu: "4"
-                limits:
-                  memory: 14Gi
-                  cpu: "4"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms7g -Xmx7g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      ingest: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-a
-
-    - name: zone-b-ingest
-      count: 1
-      config:
-        node.roles: [ingest]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-b
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            ingest: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 14Gi
-                  cpu: "4"
-                limits:
-                  memory: 14Gi
-                  cpu: "4"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms7g -Xmx7g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      ingest: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-b
-
-    - name: zone-c-ingest
-      count: 1
-      config:
-        node.roles: [ingest]
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-c
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            ingest: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 14Gi
-                  cpu: "4"
-                limits:
-                  memory: 14Gi
-                  cpu: "4"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms7g -Xmx7g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      ingest: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-c
-
-    # =========================================================================
-    # COORDINATING NODES (3 zones x 1 pure stateless node on c3-standard-8)
-    # =========================================================================
-    - name: zone-a-coord
-      count: 1
-      config:
-        node.roles: []
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            coord: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 10Gi
-                  cpu: "2"
-                limits:
-                  memory: 10Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms5g -Xmx5g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      coord: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-a
-
-    - name: zone-b-coord
-      count: 1
-      config:
-        node.roles: []
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-b
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            coord: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 10Gi
-                  cpu: "2"
-                limits:
-                  memory: 10Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms5g -Xmx5g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      coord: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-b
-
-    - name: zone-c-coord
-      count: 1
-      config:
-        node.roles: []
-        cluster.routing.allocation.awareness.attributes: zone
-        cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
-        node.attr.zone: us-central1-c
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            coord: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 10Gi
-                  cpu: "2"
-                limits:
-                  memory: 10Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms5g -Xmx5g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-client-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: client
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      coord: "on"
-                  topologyKey: kubernetes.io/hostname
-            nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                  - matchExpressions:
-                      - key: topology.kubernetes.io/zone
-                        operator: In
-                        values:
-                          - us-central1-c
-
-    # =========================================================================
-    # MACHINE LEARNING NODE (autoscaled c3-highmem-4 pool; inverted heap/native RAM)
-    # Native C++ autodetect runs outside the JVM: 20Gi container / 4g heap -> 16Gi native.
-    # =========================================================================
-    - name: dingo-ml
-      count: 1
-      config:
-        node.roles: [ml]
-        xpack.security.authc.anonymous.roles: monitoring_user
-      volumeClaimTemplates:
-        - metadata:
-            name: elasticsearch-data
-          spec:
-            accessModes:
-              - ReadWriteOnce
-            resources:
-              requests:
-                storage: 40Gi
-            storageClassName: dingo-hyperdisk-balanced
-      podTemplate:
-        metadata:
-          labels:
-            ml: "on"
-        spec:
-          priorityClassName: es-client-medium
-          containers:
-            - name: elasticsearch
-              resources:
-                requests:
-                  memory: 20Gi
-                  cpu: "2"
-                limits:
-                  memory: 20Gi
-                  cpu: "2"
-              env:
-                - name: ES_JAVA_OPTS
-                  value: "-Xms4g -Xmx4g"
-                - name: PRE_STOP_MAX_WAIT_SECONDS
-                  value: "20"
-                - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-                  value: "30"
-          nodeSelector:
-            cloud.google.com/gke-nodepool: es-ml-pool
-          tolerations:
-            - key: es-role
-              operator: Equal
-              value: ml
-              effect: NoSchedule
-          affinity:
-            podAntiAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      elasticsearch.k8s.elastic.co/cluster-name: dingo
-                      ml: "on"
-                  topologyKey: kubernetes.io/hostname
+  - name: zone-a-master
+    count: 1
+    config:
+      node.roles:
+      - master
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-a
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 80Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          master: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-master-critical
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 8Gi
+              cpu: '2'
+            limits:
+              memory: 8Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms4g -Xmx4g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-master-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: master
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  master: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-a
+  - name: zone-b-master
+    count: 1
+    config:
+      node.roles:
+      - master
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-b
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 80Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          master: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-master-critical
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 8Gi
+              cpu: '2'
+            limits:
+              memory: 8Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms4g -Xmx4g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-master-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: master
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  master: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-b
+  - name: zone-c-master
+    count: 1
+    config:
+      node.roles:
+      - master
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-c
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 80Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          master: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-master-critical
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 8Gi
+              cpu: '2'
+            limits:
+              memory: 8Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms4g -Xmx4g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-master-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: master
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  master: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-c
+  - name: zone-a-data-hot
+    count: 1
+    config:
+      node.roles:
+      - data_hot
+      - data_content
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-a
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: hot
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir: {}
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-hot-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-hot
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: hot
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-a
+  - name: zone-b-data-hot
+    count: 1
+    config:
+      node.roles:
+      - data_hot
+      - data_content
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-b
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: hot
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir: {}
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-hot-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-hot
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: hot
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-b
+  - name: zone-c-data-hot
+    count: 1
+    config:
+      node.roles:
+      - data_hot
+      - data_content
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-c
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: hot
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir: {}
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-hot-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-hot
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: hot
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-c
+  - name: zone-a-data-warm
+    count: 1
+    config:
+      node.roles:
+      - data_warm
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-a
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 512Gi
+        storageClassName: dingo-hyperdisk-balanced-high
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: warm
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-warm-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-warm
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: warm
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-a
+  - name: zone-b-data-warm
+    count: 1
+    config:
+      node.roles:
+      - data_warm
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-b
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 512Gi
+        storageClassName: dingo-hyperdisk-balanced-high
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: warm
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-warm-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-warm
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: warm
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-b
+  - name: zone-c-data-warm
+    count: 1
+    config:
+      node.roles:
+      - data_warm
+      node.store.allow_mmap: true
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-c
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 512Gi
+        storageClassName: dingo-hyperdisk-balanced-high
+    podTemplate:
+      metadata:
+        labels:
+          data: 'on'
+          data-tier: warm
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-data-high
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 52Gi
+              cpu: '6'
+            limits:
+              memory: 52Gi
+              cpu: '6'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms26g -Xmx26g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-data-warm-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: data-warm
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  data-tier: warm
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-c
+  - name: zone-a-ingest
+    count: 1
+    config:
+      node.roles:
+      - ingest
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-a
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          ingest: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 14Gi
+              cpu: '4'
+            limits:
+              memory: 14Gi
+              cpu: '4'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms7g -Xmx7g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  ingest: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-a
+  - name: zone-b-ingest
+    count: 1
+    config:
+      node.roles:
+      - ingest
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-b
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          ingest: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 14Gi
+              cpu: '4'
+            limits:
+              memory: 14Gi
+              cpu: '4'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms7g -Xmx7g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  ingest: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-b
+  - name: zone-c-ingest
+    count: 1
+    config:
+      node.roles:
+      - ingest
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-c
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          ingest: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 14Gi
+              cpu: '4'
+            limits:
+              memory: 14Gi
+              cpu: '4'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms7g -Xmx7g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  ingest: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-c
+  - name: zone-a-coord
+    count: 1
+    config:
+      node.roles: []
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-a
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          coord: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 10Gi
+              cpu: '2'
+            limits:
+              memory: 10Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms5g -Xmx5g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  coord: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-a
+  - name: zone-b-coord
+    count: 1
+    config:
+      node.roles: []
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-b
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          coord: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 10Gi
+              cpu: '2'
+            limits:
+              memory: 10Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms5g -Xmx5g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  coord: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-b
+  - name: zone-c-coord
+    count: 1
+    config:
+      node.roles: []
+      cluster.routing.allocation.awareness.attributes: zone
+      cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      node.attr.zone: us-central1-c
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          coord: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 10Gi
+              cpu: '2'
+            limits:
+              memory: 10Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms5g -Xmx5g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-client-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: client
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  coord: 'on'
+              topologyKey: kubernetes.io/hostname
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+              - matchExpressions:
+                - key: topology.kubernetes.io/zone
+                  operator: In
+                  values:
+                  - us-central1-c
+  - name: dingo-ml
+    count: 1
+    config:
+      node.roles:
+      - ml
+    volumeClaimTemplates:
+    - metadata:
+        name: elasticsearch-data
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 40Gi
+        storageClassName: dingo-hyperdisk-balanced
+    podTemplate:
+      metadata:
+        labels:
+          ml: 'on'
+      spec:
+        serviceAccountName: es-gcs-sa
+        automountServiceAccountToken: true
+        priorityClassName: es-client-medium
+        containers:
+        - name: elasticsearch
+          resources:
+            requests:
+              memory: 20Gi
+              cpu: '2'
+            limits:
+              memory: 20Gi
+              cpu: '2'
+          env:
+          - name: ES_JAVA_OPTS
+            value: -Xms4g -Xmx4g
+          - name: PRE_STOP_MAX_WAIT_SECONDS
+            value: '20'
+          - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
+            value: '30'
+        nodeSelector:
+          cloud.google.com/gke-nodepool: es-ml-pool
+        tolerations:
+        - key: es-role
+          operator: Equal
+          value: ml
+          effect: NoSchedule
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  elasticsearch.k8s.elastic.co/cluster-name: dingo
+                  ml: 'on'
+              topologyKey: kubernetes.io/hostname

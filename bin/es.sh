@@ -10,24 +10,9 @@ __usage() {
     echo "Usage: ./bin/es.sh {deploy|password|pwreset|status|clean}"
 }
 
-__init_gcp_credentials() {
-    # FIXME: use minimum-privilege GCS service account or Workload Identity in security phase
-    if [ ! -f "${SCRIPT_DIR}/conf/gcs.client.default.credentials_file" ]; then
-        if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "${GOOGLE_APPLICATION_CREDENTIALS}" ]; then
-            cp "${GOOGLE_APPLICATION_CREDENTIALS}" "${SCRIPT_DIR}/conf/gcs.client.default.credentials_file"
-        else
-            echo "Error: missing conf/gcs.client.default.credentials_file and GOOGLE_APPLICATION_CREDENTIALS" >&2
-            exit 1
-        fi
-    fi
-
-    kubectl create secret generic gcs-credentials \
-        --from-file="${SCRIPT_DIR}/conf/gcs.client.default.credentials_file" \
-        --dry-run=client -o yaml | kubectl apply -f -
-}
-
 __deploy() {
-    __init_gcp_credentials
+    # Ensure Workload Identity KSA exists before deploying Elasticsearch
+    kubectl apply -f "${SCRIPT_DIR}/conf/service-accounts.yml"
     kubectl apply -f "${SCRIPT_DIR}/deploy/es.yml"
 }
 
@@ -36,17 +21,22 @@ __clean() {
 }
 
 __status() {
-    local passwd lb_ip
+    local passwd lb_ip ca_file
     passwd="$(__password)"
-    lb_ip="$(kubectl get services "${es_cluster_name}-es-http" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+    lb_ip="$(kubectl get services "${es_cluster_name}-es-http" -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
 
     if [ -z "${lb_ip}" ]; then
         kubectl get elasticsearch "${es_cluster_name}"
-        echo "No external LoadBalancer IP found on service ${es_cluster_name}-es-http (check Ingress or cluster-internal service)."
+        echo "No external LoadBalancer IP found on service ${es_cluster_name}-es-http (check Gateway or port-forward)."
         return 0
     fi
 
-    curl -u "elastic:${passwd}" -k "https://${lb_ip}:9200"
+    ca_file="$(mktemp)"
+    trap 'rm -f "${ca_file:-}"' RETURN
+    kubectl get secret "${es_cluster_name}-es-http-certs-public" \
+        -o go-template='{{index .data "ca.crt" | base64decode}}' > "${ca_file}"
+
+    curl --cacert "${ca_file}" -u "elastic:${passwd}" "https://${lb_ip}:9200"
 }
 
 __password() {

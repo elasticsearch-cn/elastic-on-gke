@@ -1,30 +1,14 @@
-apiVersion: cloud.google.com/v1
-kind: BackendConfig
-metadata:
-  name: dingo-ingest-svc-bc
-spec:
-  healthCheck:
-    checkIntervalSec: 15
-    timeoutSec: 10
-    healthyThreshold: 1
-    unhealthyThreshold: 3
-    port: 9200
-    type: HTTPS
-    requestPath: /
-  sessionAffinity:
-    affinityType: "NONE"
-  timeoutSec: 180
-  connectionDraining:
-    drainingTimeoutSec: 90
----
+# Production GKE Gateway API stack for Elasticsearch, Kibana, and APM Server
+# - Global External Application Load Balancer (gke-l7-global-external-managed)
+# - End-to-end TLS via Certificate Manager (networking.gke.io/certmap) + Service appProtocol: HTTPS
+# - TCP HealthCheckPolicy on Elasticsearch (9200) & APM (8200) -> ZERO anonymous auth required!
+# - GCPBackendPolicy with tuned timeouts, connection draining, sessionAffinity: NONE,
+#   and Cloud Armor securityPolicy hook (run ./bin/glb.sh armor, then uncomment securityPolicy).
+
 apiVersion: v1
 kind: Service
 metadata:
   name: dingo-ingest-svc
-  annotations:
-    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-    cloud.google.com/neg: '{"ingress": true}'
-    cloud.google.com/backend-config: '{"ports": {"9200":"dingo-ingest-svc-bc"}}'
 spec:
   type: ClusterIP
   ports:
@@ -32,38 +16,53 @@ spec:
       port: 9200
       protocol: TCP
       targetPort: 9200
+      appProtocol: HTTPS
   selector:
     common.k8s.elastic.co/type: elasticsearch
     elasticsearch.k8s.elastic.co/cluster-name: dingo
     ingest: "on"
 ---
-apiVersion: cloud.google.com/v1
-kind: BackendConfig
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
 metadata:
-  name: dingo-coord-svc-bc
+  name: dingo-ingest-svc-bp
 spec:
-  healthCheck:
+  default:
+    timeoutSec: 180
+    connectionDraining:
+      drainingTimeoutSec: 90
+    sessionAffinity:
+      type: NONE
+    # Run `./bin/glb.sh armor` to create the Cloud Armor policy, then uncomment:
+    # securityPolicy: dingo-es-armor-policy
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-ingest-svc
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: dingo-ingest-svc-hc
+spec:
+  default:
     checkIntervalSec: 15
-    timeoutSec: 10
+    timeoutSec: 5
     healthyThreshold: 1
     unhealthyThreshold: 3
-    port: 9200
-    type: HTTPS
-    requestPath: /
-  sessionAffinity:
-    affinityType: "NONE"
-  timeoutSec: 120
-  connectionDraining:
-    drainingTimeoutSec: 90
+    config:
+      type: TCP
+      tcpHealthCheck:
+        port: 9200
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-ingest-svc
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: dingo-coord-svc
-  annotations:
-    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-    cloud.google.com/neg: '{"ingress": true}'
-    cloud.google.com/backend-config: '{"ports": {"9200":"dingo-coord-svc-bc"}}'
 spec:
   type: ClusterIP
   ports:
@@ -71,36 +70,53 @@ spec:
       port: 9200
       protocol: TCP
       targetPort: 9200
+      appProtocol: HTTPS
   selector:
     common.k8s.elastic.co/type: elasticsearch
     elasticsearch.k8s.elastic.co/cluster-name: dingo
     coord: "on"
 ---
-apiVersion: cloud.google.com/v1
-kind: BackendConfig
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
 metadata:
-  name: dingo-kbn-svc-bc
+  name: dingo-coord-svc-bp
 spec:
-  healthCheck:
+  default:
+    timeoutSec: 120
+    connectionDraining:
+      drainingTimeoutSec: 90
+    sessionAffinity:
+      type: NONE
+    # Run `./bin/glb.sh armor` to create the Cloud Armor policy, then uncomment:
+    # securityPolicy: dingo-es-armor-policy
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-coord-svc
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: dingo-coord-svc-hc
+spec:
+  default:
     checkIntervalSec: 15
-    timeoutSec: 10
+    timeoutSec: 5
     healthyThreshold: 1
     unhealthyThreshold: 3
-    port: 5601
-    type: HTTPS
-    requestPath: /login
-  timeoutSec: 60
-  connectionDraining:
-    drainingTimeoutSec: 60
+    config:
+      type: TCP
+      tcpHealthCheck:
+        port: 9200
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-coord-svc
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: dingo-kbn-svc
-  annotations:
-    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-    cloud.google.com/neg: '{"ingress": true}'
-    cloud.google.com/backend-config: '{"ports": {"5601":"dingo-kbn-svc-bc"}}'
 spec:
   type: ClusterIP
   ports:
@@ -108,37 +124,51 @@ spec:
       port: 5601
       protocol: TCP
       targetPort: 5601
+      appProtocol: HTTPS
   selector:
     common.k8s.elastic.co/type: kibana
     k8na: "on"
 ---
-apiVersion: cloud.google.com/v1
-kind: BackendConfig
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
 metadata:
-  name: dingo-apm-svc-bc
+  name: dingo-kbn-svc-bp
 spec:
-  healthCheck:
+  default:
+    timeoutSec: 60
+    connectionDraining:
+      drainingTimeoutSec: 60
+    # Run `./bin/glb.sh armor` to create the Cloud Armor policy, then uncomment:
+    # securityPolicy: dingo-es-armor-policy
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-kbn-svc
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: dingo-kbn-svc-hc
+spec:
+  default:
     checkIntervalSec: 15
     timeoutSec: 10
     healthyThreshold: 1
     unhealthyThreshold: 3
-    port: 8200
-    type: HTTPS
-    requestPath: /
-  sessionAffinity:
-    affinityType: "NONE"
-  timeoutSec: 60
-  connectionDraining:
-    drainingTimeoutSec: 60
+    config:
+      type: HTTPS
+      httpsHealthCheck:
+        port: 5601
+        requestPath: /login
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-kbn-svc
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: dingo-apm-svc
-  annotations:
-    cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-    cloud.google.com/neg: '{"ingress": true}'
-    cloud.google.com/backend-config: '{"ports": {"8200":"dingo-apm-svc-bc"}}'
 spec:
   type: ClusterIP
   ports:
@@ -146,59 +176,120 @@ spec:
       port: 8200
       protocol: TCP
       targetPort: 8200
+      appProtocol: HTTPS
   selector:
     common.k8s.elastic.co/type: apm-server
     apm: "on"
 ---
-# https://kubernetes.io/docs/concepts/services-networking/ingress/#tls
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
 metadata:
-  name: dingo-elk-ingress
-  annotations:
-    kubernetes.io/ingress.global-static-ip-name: "elk-static-ip"
-    kubernetes.io/ingress.class: gce
-    kubernetes.io/ingress.allow-http: "false"
-    networking.gke.io/managed-certificates: dingo-es-cert-gcp-managed
+  name: dingo-apm-svc-bp
 spec:
+  default:
+    timeoutSec: 60
+    connectionDraining:
+      drainingTimeoutSec: 60
+    sessionAffinity:
+      type: NONE
+    # Run `./bin/glb.sh armor` to create the Cloud Armor policy, then uncomment:
+    # securityPolicy: dingo-es-armor-policy
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-apm-svc
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: dingo-apm-svc-hc
+spec:
+  default:
+    checkIntervalSec: 15
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    config:
+      type: TCP
+      tcpHealthCheck:
+        port: 8200
+  targetRef:
+    group: ""
+    kind: Service
+    name: dingo-apm-svc
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: dingo-elk-gateway
+  annotations:
+    # Provision Certificate Manager map via `./bin/glb.sh cert-map`
+    networking.gke.io/certmap: dingo-es-cert-map
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: elk-static-ip
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dingo-ingest-route
+spec:
+  parentRefs:
+    - name: dingo-elk-gateway
+  hostnames:
+    - k8es.ingest.bindiego.com
   rules:
-    - host: k8es.ingest.bindiego.com
-      http:
-        paths:
-          - pathType: ImplementationSpecific
-            path: "/*"
-            backend:
-              service:
-                name: dingo-ingest-svc
-                port:
-                  number: 9200
-    - host: k8es.client.bindiego.com
-      http:
-        paths:
-          - pathType: ImplementationSpecific
-            path: "/*"
-            backend:
-              service:
-                name: dingo-coord-svc
-                port:
-                  number: 9200
-    - host: k8na.bindiego.com
-      http:
-        paths:
-          - pathType: ImplementationSpecific
-            path: "/*"
-            backend:
-              service:
-                name: dingo-kbn-svc
-                port:
-                  number: 5601
-    - host: k8apm.bindiego.com
-      http:
-        paths:
-          - pathType: ImplementationSpecific
-            path: "/*"
-            backend:
-              service:
-                name: dingo-apm-svc
-                port:
-                  number: 8200
+    - backendRefs:
+        - name: dingo-ingest-svc
+          port: 9200
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dingo-coord-route
+spec:
+  parentRefs:
+    - name: dingo-elk-gateway
+  hostnames:
+    - k8es.client.bindiego.com
+  rules:
+    - backendRefs:
+        - name: dingo-coord-svc
+          port: 9200
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dingo-kbn-route
+spec:
+  parentRefs:
+    - name: dingo-elk-gateway
+  hostnames:
+    - k8na.bindiego.com
+  rules:
+    - backendRefs:
+        - name: dingo-kbn-svc
+          port: 5601
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dingo-apm-route
+spec:
+  parentRefs:
+    - name: dingo-elk-gateway
+  hostnames:
+    - k8apm.bindiego.com
+  rules:
+    - backendRefs:
+        - name: dingo-apm-svc
+          port: 8200

@@ -1,3 +1,9 @@
+# Demo Elasticsearch cluster on GKE (ECK 3.6.0 / Elasticsearch 8.19.26)
+# - Uses GKE Workload Identity Federation (es-gcs-sa) for GCS snapshots (zero static keys).
+# - Zero anonymous authentication.
+# - Exposes Elasticsearch internally via an L4 Internal Passthrough LoadBalancer on port 9200
+#   with externalTrafficPolicy: Local, preserving end-to-end ECK TLS without plaintext HTTP
+#   and using kube-proxy's healthCheckNodePort backed by ECK's native loopback readiness probe.
 apiVersion: elasticsearch.k8s.elastic.co/v1
 kind: Elasticsearch
 metadata:
@@ -8,20 +14,16 @@ spec:
     service:
       metadata:
         annotations:
-          cloud.google.com/app-protocols: '{"https":"HTTPS"}'
-          cloud.google.com/neg: '{"ingress": true}'
-          cloud.google.com/backend-config: '{"ports": {"9200":"dingo-demo-es-backendconfig"}}'
+          networking.gke.io/load-balancer-type: "Internal"
       spec:
-        #type: LoadBalancer
-        #type: NodePort
-        type: ClusterIP
+        # Change to standard LoadBalancer (removing the Internal annotation) for public access
+        type: LoadBalancer
+        externalTrafficPolicy: Local
         ports:
           - name: https
             port: 9200
             protocol: TCP
             targetPort: 9200
-  secureSettings:
-    - secretName: gcs-credentials
   nodeSets:
     - name: zone-a
       count: 3
@@ -31,8 +33,6 @@ spec:
         node.store.allow_mmap: true
         cluster.routing.allocation.awareness.attributes: zone
         node.attr.zone: us-central1-a
-        xpack.security.authc.anonymous.roles: monitoring_user
-        xpack.security.authc.anonymous.authz_exception: false
       volumeClaimTemplates:
         - metadata:
             name: elasticsearch-data
@@ -49,6 +49,8 @@ spec:
             ingest: "on"
             coord: "on"
         spec:
+          serviceAccountName: es-gcs-sa
+          automountServiceAccountToken: true
           containers:
             - name: elasticsearch
               resources:
@@ -76,41 +78,3 @@ spec:
                       matchLabels:
                         elasticsearch.k8s.elastic.co/cluster-name: dingo-demo
                     topologyKey: kubernetes.io/hostname
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: dingo-demo-es-ingress
-  annotations:
-    kubernetes.io/ingress.allow-http: "true"
-    kubernetes.io/ingress.class: "gce-internal"
-spec:
-  rules:
-    - http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: dingo-demo-es-http
-                port:
-                  number: 9200
----
-apiVersion: cloud.google.com/v1
-kind: BackendConfig
-metadata:
-  name: dingo-demo-es-backendconfig
-spec:
-  healthCheck:
-    type: HTTPS
-    port: 9200
-    requestPath: /
-    checkIntervalSec: 15
-    timeoutSec: 10
-    healthyThreshold: 1
-    unhealthyThreshold: 10
-  sessionAffinity:
-    affinityType: "NONE"
-  timeoutSec: 120
-  connectionDraining:
-    drainingTimeoutSec: 90

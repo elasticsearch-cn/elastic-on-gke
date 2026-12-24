@@ -1,18 +1,12 @@
-#apiVersion: v1
-#kind: Secret
-#metadata:
-#    name: dingo-es-tls
-#    namespace: default
-#data:
-#    tls.crt: base64 encoded cert
-#    tls.key: base64 encoded key
-#type: kubernetes.io/tls
+# Legacy GKE Ingress ManagedCertificate template (kept for backwards compatibility only).
+# The default production load balancer (templates/lb.yml) uses GKE Gateway API with
+# Google Cloud Certificate Manager (`./bin/glb.sh cert-map`).
 apiVersion: networking.gke.io/v1
 kind: ManagedCertificate
 metadata:
-    name: dingo-es-cert-gcp-managed
+  name: dingo-es-cert-gcp-managed
 spec:
-    domains:
+  domains:
     - k8es.ingest.bindiego.com
     - k8es.client.bindiego.com
     - k8na.bindiego.com

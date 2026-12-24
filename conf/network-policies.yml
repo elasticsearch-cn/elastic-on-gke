@@ -1,0 +1,94 @@
+# Dataplane V2 (Cilium/eBPF) NetworkPolicies for Elasticsearch cluster isolation.
+# 1. Port 9300 (inter-node transport): strictly restricted to Elasticsearch pods in the same cluster.
+# 2. Port 9200 (HTTP API) on Master, Data, and ML nodes: restricted to cluster peers, ECK operator,
+#    Kibana, APM Server, Prometheus exporter, snapshotter, and benchmark jobs.
+#    External/Gateway client traffic enters strictly via Ingest and Coordinating nodes.
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: es-transport-isolation
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      common.k8s.elastic.co/type: elasticsearch
+      elasticsearch.k8s.elastic.co/cluster-name: dingo
+  policyTypes:
+    - Ingress
+  ingress:
+    # Inter-node transport (9300) strictly from peers in the same Elasticsearch cluster
+    - from:
+        - podSelector:
+            matchLabels:
+              common.k8s.elastic.co/type: elasticsearch
+              elasticsearch.k8s.elastic.co/cluster-name: dingo
+      ports:
+        - protocol: TCP
+          port: 9300
+    # HTTP (9200) policy is enforced separately below for internal roles;
+    # Ingest & Coord nodes allow client/Gateway ingress on 9200.
+    - ports:
+        - protocol: TCP
+          port: 9200
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: es-internal-http-isolation
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      common.k8s.elastic.co/type: elasticsearch
+      elasticsearch.k8s.elastic.co/cluster-name: dingo
+    matchExpressions:
+      - key: ingest
+        operator: DoesNotExist
+      - key: coord
+        operator: DoesNotExist
+  policyTypes:
+    - Ingress
+  ingress:
+    # Inter-node transport + internal HTTP between Elasticsearch nodes
+    - from:
+        - podSelector:
+            matchLabels:
+              common.k8s.elastic.co/type: elasticsearch
+              elasticsearch.k8s.elastic.co/cluster-name: dingo
+      ports:
+        - protocol: TCP
+          port: 9300
+        - protocol: TCP
+          port: 9200
+    # ECK operator health/reconciliation access from elastic-system namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: elastic-system
+          podSelector:
+            matchLabels:
+              control-plane: elastic-operator
+      ports:
+        - protocol: TCP
+          port: 9200
+    # Authorized in-cluster stack components (Kibana, APM, exporter, snapshotter, Rally)
+    - from:
+        - podSelector:
+            matchLabels:
+              k8na: "on"
+        - podSelector:
+            matchLabels:
+              apm: "on"
+        - podSelector:
+            matchLabels:
+              app: elasticsearch-exporter
+        - podSelector:
+            matchLabels:
+              app: dingo-snapshotter
+        - podSelector:
+            matchLabels:
+              app: es-rally-bench
+      ports:
+        - protocol: TCP
+          port: 9200

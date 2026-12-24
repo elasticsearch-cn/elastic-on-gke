@@ -34,6 +34,11 @@ __create_gke() {
         --zone "${region}-a" \
         --node-locations "${region}-a" \
         --enable-dataplane-v2 \
+        --enable-shielded-nodes \
+        --shielded-secure-boot \
+        --shielded-integrity-monitoring \
+        --workload-pool "${project_id}.svc.id.goog" \
+        --workload-metadata "GKE_METADATA" \
         --release-channel "${release_channel}" \
         --cluster-version "${gke_version}" \
         --machine-type "${machine_type}" \
@@ -58,23 +63,7 @@ __create_gke() {
         --max-unavailable-upgrade 0 \
         --enable-autorepair
 
-    __init_internal_loadbalancer
     __init
-}
-
-__init_internal_loadbalancer() {
-    # GCE internal load balancer requires a proxy-only subnet in the same region and VPC.
-    # IMPORTANT: this IPv4 range is for GCP default us-central1; update to match your VPC.
-    if ! gcloud compute networks subnets describe proxy-only-subnet \
-        --project="${project_id}" --region="${region}" --network=default >/dev/null 2>&1; then
-        echo "Creating proxy-only subnet for internal load balancer..."
-        gcloud compute networks subnets create proxy-only-subnet \
-            --project="${project_id}" \
-            --purpose=REGIONAL_MANAGED_PROXY --role=ACTIVE --region="${region}" \
-            --network=default --range=10.120.0.0/23
-    else
-        echo "proxy-only-subnet already exists, skipping creation."
-    fi
 }
 
 __init() {
@@ -94,17 +83,18 @@ __init() {
     kubectl apply --server-side -f "${SCRIPT_DIR}/conf/crds.yaml"
     kubectl apply -f "${SCRIPT_DIR}/conf/operator.yaml"
 
-    # Apply StorageClasses idempotently
+    # Apply Workload Identity ServiceAccount & StorageClasses idempotently
+    kubectl apply -f "${SCRIPT_DIR}/conf/service-accounts.yml"
     kubectl apply -f "${SCRIPT_DIR}/conf/storage.yml"
 }
 
-__init_gcp_credentials() {
-    # FIXME: use minimum-privilege GCS service account or Workload Identity in security phase
+__init_legacy_gcp_credentials() {
+    # Legacy static key flow used ONLY for Elasticsearch 6.8.23 (pre-Workload Identity)
     if [ ! -f "${SCRIPT_DIR}/conf/gcs.client.default.credentials_file" ]; then
         if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "${GOOGLE_APPLICATION_CREDENTIALS}" ]; then
             cp "${GOOGLE_APPLICATION_CREDENTIALS}" "${SCRIPT_DIR}/conf/gcs.client.default.credentials_file"
         else
-            echo "Error: missing conf/gcs.client.default.credentials_file and GOOGLE_APPLICATION_CREDENTIALS" >&2
+            echo "Error: ES 6.8 requires conf/gcs.client.default.credentials_file or GOOGLE_APPLICATION_CREDENTIALS" >&2
             exit 1
         fi
     fi
@@ -115,14 +105,13 @@ __init_gcp_credentials() {
 }
 
 __deploy_elastic() {
-    __init_gcp_credentials
-    echo "Deploying Elastic Stack 8.19.26..."
+    echo "Deploying Elastic Stack 8.19.26 (Workload Identity + L4 TLS Internal LB)..."
     kubectl apply -f "${SCRIPT_DIR}/templates/es.demo.yml"
     kubectl apply -f "${SCRIPT_DIR}/templates/kbn.demo.yml"
 }
 
 __deploy_elastic_6_8() {
-    __init_gcp_credentials
+    __init_legacy_gcp_credentials
     echo "WARNING: Elasticsearch 6.8.23 requires ECK 2.x (dropped in ECK 3.x)."
     echo "Deploying Elastic Stack v6.8.23..."
     kubectl apply -f "${SCRIPT_DIR}/templates/es.demo.6.8.yml"
@@ -160,28 +149,31 @@ __password_reset() {
 __status() {
     __configure_mode "${1:-}"
 
-    local passwd lb_ip ilb_ip kbn_ip kbn_port kbn_url
+    local passwd lb_ip kbn_ip kbn_url ca_file
     passwd="$(__password)"
     lb_ip="$(kubectl get services "${es_cluster_name}-es-http" -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
-    ilb_ip="$(kubectl get ingress "${es_cluster_name}-es-ingress" -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
     kbn_ip="$(kubectl get service "${kbn_cluster_name}-kb-http" -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
-    kbn_port="5601"
-    kbn_url="https://${kbn_ip}:${kbn_port}"
+    kbn_url="https://${kbn_ip}:5601"
+
+    ca_file="$(mktemp)"
+    trap 'rm -f "${ca_file:-}"' RETURN
+    kubectl get secret "${es_cluster_name}-es-http-certs-public" \
+        -o go-template='{{index .data "ca.crt" | base64decode}}' > "${ca_file}" 2>/dev/null || true
 
     echo; echo "================================="; echo
     echo "Elasticsearch status:"
     if [ -n "${lb_ip}" ]; then
-        curl -u "elastic:${passwd}" -k "https://${lb_ip}:9200" || true
-    fi
-    if [ -n "${ilb_ip}" ]; then
-        curl -u "elastic:${passwd}" "http://${ilb_ip}" || true
+        if [ -s "${ca_file}" ]; then
+            curl --cacert "${ca_file}" -u "elastic:${passwd}" "https://${lb_ip}:9200" || true
+        else
+            curl -u "elastic:${passwd}" "https://${lb_ip}:9200" || true
+        fi
     fi
 
     echo; echo "---------------------------------"; echo
 
     echo "Kibana public address: ${kbn_url}"
-    [ -n "${lb_ip}" ] && echo "Elasticsearch public address: https://${lb_ip}:9200"
-    [ -n "${ilb_ip}" ] && echo "Elasticsearch internal address: http://${ilb_ip}"
+    [ -n "${lb_ip}" ] && echo "Elasticsearch TLS address: https://${lb_ip}:9200"
     echo "Username: elastic"
     echo "Password: ${passwd}"
     echo "================================="; echo
