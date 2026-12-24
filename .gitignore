@@ -1,3 +1,4 @@
 conf/gcs.client.default.credentials_file
 deploy
 conf/*.bak
+.claude/

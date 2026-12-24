@@ -1,0 +1,166 @@
+name: Validate Manifests, Scripts, and IaC
+
+on:
+  push:
+    branches: [ develop, main ]
+  pull_request:
+    branches: [ develop, main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools (shellcheck, PyYAML)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          python3 -m pip install --quiet pyyaml
+
+      - name: ShellCheck all scripts
+        run: shellcheck -S warning bin/*.sh
+
+      - name: Validate YAML, ECK CRDs, QoS, and cross-references
+        run: |
+          python3 -B - <<'EOF'
+          import glob, re, sys, yaml
+
+          class UniqueKeyLoader(yaml.SafeLoader):
+              pass
+
+          def construct_mapping(loader, node, deep=False):
+              mapping = {}
+              for key_node, value_node in node.value:
+                  key = loader.construct_object(key_node, deep=deep)
+                  if key in mapping:
+                      raise ValueError(f"Duplicate YAML key '{key}' at line {key_node.start_mark.line + 1}")
+                  mapping[key] = loader.construct_object(value_node, deep=deep)
+              return mapping
+
+          UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping)
+
+          with open("conf/crds.yaml") as f:
+              crds = [d for d in yaml.safe_load_all(f) if d]
+
+          crd_schemas = {}
+          for c in crds:
+              kind = c["spec"]["names"]["kind"]
+              group = c["spec"]["group"]
+              for v in c["spec"]["versions"]:
+                  crd_schemas[(f"{group}/{v['name']}", kind)] = v["schema"]["openAPIV3Schema"]
+
+          def validate_obj(obj, schema, path=""):
+              errors = []
+              if not isinstance(schema, dict) or schema.get("x-kubernetes-preserve-unknown-fields"):
+                  return errors
+              t = schema.get("type")
+              if t == "object" and isinstance(obj, dict):
+                  props = schema.get("properties", {})
+                  add_props = schema.get("additionalProperties", False)
+                  for req in schema.get("required", []):
+                      if req not in obj:
+                          errors.append(f"{path}: missing required key '{req}'")
+                  for k, v in obj.items():
+                      if k in props:
+                          errors.extend(validate_obj(v, props[k], f"{path}.{k}"))
+                      elif isinstance(add_props, dict):
+                          errors.extend(validate_obj(v, add_props, f"{path}.{k}"))
+                      elif add_props is False and props:
+                          errors.append(f"{path}.{k}: unknown field not in CRD schema")
+              elif t == "array" and isinstance(obj, list):
+                  for idx, item in enumerate(obj):
+                      errors.extend(validate_obj(item, schema.get("items", {}), f"{path}[{idx}]"))
+              elif t == "string":
+                  if not isinstance(obj, str):
+                      errors.append(f"{path}: expected string, got {type(obj).__name__}")
+                  if "enum" in schema and obj not in schema["enum"]:
+                      errors.append(f"{path}: value {obj!r} not in enum {schema['enum']}")
+              elif t == "integer":
+                  if not isinstance(obj, int) or isinstance(obj, bool):
+                      errors.append(f"{path}: expected integer, got {type(obj).__name__}")
+              elif t == "boolean":
+                  if not isinstance(obj, bool):
+                      errors.append(f"{path}: expected boolean, got {type(obj).__name__}")
+              return errors
+
+          storage_classes = set()
+          with open("conf/storage.yml") as f:
+              for d in yaml.load_all(f, Loader=UniqueKeyLoader):
+                  if d and d.get("kind") == "StorageClass":
+                      storage_classes.add(d["metadata"]["name"])
+                      params = d.get("parameters") or {}
+                      assert not (params.get("type") == "pd-extreme" and params.get("replication-type") == "regional-pd")
+
+          priority_classes = set()
+          with open("conf/priority-classes.yml") as f:
+              for d in yaml.load_all(f, Loader=UniqueKeyLoader):
+                  if d and d.get("kind") == "PriorityClass":
+                      priority_classes.add(d["metadata"]["name"])
+
+          with open("bin/gke.sh") as f:
+              gke_sh = f.read()
+          pools = set(re.findall(r'"(es-[a-z0-9-]+-pool)"', gke_sh)) | {"default-pool"}
+          taints = set(re.findall(r'"(es-role=[a-z-]+:NoSchedule)"', gke_sh))
+
+          errors = []
+          for p in sorted(glob.glob("conf/*.yml") + glob.glob("conf/*.yaml") + glob.glob("templates/*.yml") + glob.glob("bench/*.yml")):
+              if p in ("conf/crds.yaml", "conf/operator.yaml"):
+                  continue
+              with open(p) as f:
+                  docs = [d for d in yaml.load_all(f, Loader=UniqueKeyLoader) if d]
+              for idx, d in enumerate(docs):
+                  key = (d.get("apiVersion"), d.get("kind"))
+                  if key in crd_schemas:
+                      errors.extend(validate_obj(d.get("spec", {}), crd_schemas[key]["properties"]["spec"], f"{p}[{idx}].spec"))
+                  if d.get("kind") == "Elasticsearch":
+                      for ns in d["spec"].get("nodeSets", []):
+                          cfg = ns.get("config", {})
+                          if any(k.startswith("xpack.security.authc.anonymous") for k in cfg):
+                              errors.append(f"{p}: anonymous auth must not be enabled in {ns['name']}")
+                          for vct in ns.get("volumeClaimTemplates", []):
+                              sc = vct["spec"].get("storageClassName")
+                              if sc and sc not in storage_classes:
+                                  errors.append(f"{p}: unknown StorageClass {sc}")
+                          ps = ns.get("podTemplate", {}).get("spec", {})
+                          pc = ps.get("priorityClassName")
+                          if pc and pc not in priority_classes:
+                              errors.append(f"{p}: unknown PriorityClass {pc}")
+                          if p == "templates/es.prod.yml":
+                              pool = ps["nodeSelector"]["cloud.google.com/gke-nodepool"]
+                              if pool not in pools:
+                                  errors.append(f"{p}: unknown nodepool {pool}")
+                              for t in ps.get("tolerations", []):
+                                  tstr = f"{t['key']}={t['value']}:{t['effect']}"
+                                  if tstr not in taints:
+                                      errors.append(f"{p}: unknown taint {tstr}")
+                          c = ps.get("containers", [{}])[0]
+                          req = c.get("resources", {}).get("requests", {})
+                          lim = c.get("resources", {}).get("limits", {})
+                          if req != lim or str(req.get("cpu", "")).endswith("m"):
+                              errors.append(f"{p}: {ns['name']} must use integer Guaranteed QoS")
+
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("All YAML, ECK CRD, security, and cross-reference checks PASSED.")
+          EOF
+
+      - name: Smoke test Makefile region and version targets
+        run: |
+          make init_prod region=asia-east1
+          grep -q "asia-east1-a" deploy/es.yml && grep -q "asia-east1-c" deploy/es.yml
+          ! grep -q "us-central1" deploy/es.yml
+          make init_prod region=europe-west1 version=9.6.0
+          grep -q "version: 9.6.0" deploy/es.yml
+          grep -q "version: 9.6.0" deploy/kbn.yml
+          grep -q "version: 9.6.0" deploy/apm.yml
+          make init_allrole region=asia-southeast1
+          grep -q "asia-southeast1-c" deploy/es.yml
+          make init_single
+          rm -rf deploy
+
+      - name: Setup Terraform and check formatting
+        uses: hashicorp/setup-terraform@v3
+      - name: Terraform fmt check
+        run: terraform -chdir=terraform/gcp fmt -check -recursive
