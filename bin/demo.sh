@@ -50,7 +50,7 @@ __create_gke() {
         --scopes "${node_scopes}" \
         --num-nodes "${nodes_per_zone}" \
         --logging=SYSTEM,WORKLOAD \
-        --monitoring=SYSTEM \
+        --monitoring=SYSTEM,CADVISOR \
         --enable-managed-prometheus \
         --enable-ip-alias \
         --network "projects/${project_id}/global/networks/default" \
@@ -71,17 +71,17 @@ __init() {
         --zone "${region}-a" \
         --project "${project_id}"
 
-    # Install ECK CRDs & Operator
-    if [ ! -f "${SCRIPT_DIR}/conf/crds.yaml" ]; then
-        curl -fsSL "https://download.elastic.co/downloads/eck/${eck_version}/crds.yaml" \
-            -o "${SCRIPT_DIR}/conf/crds.yaml"
+    # Install ECK CRDs & Operator (honors ECK_VERSION overrides such as 2.16.1 for legacy 6.8)
+    if [ "${eck_version}" = "3.6.0" ] && [ -f "${SCRIPT_DIR}/conf/crds.yaml" ]; then
+        kubectl apply --server-side -f "${SCRIPT_DIR}/conf/crds.yaml"
+    else
+        kubectl apply --server-side -f "https://download.elastic.co/downloads/eck/${eck_version}/crds.yaml"
     fi
-    if [ ! -f "${SCRIPT_DIR}/conf/operator.yaml" ]; then
-        curl -fsSL "https://download.elastic.co/downloads/eck/${eck_version}/operator.yaml" \
-            -o "${SCRIPT_DIR}/conf/operator.yaml"
+    if [ "${eck_version}" = "3.6.0" ] && [ -f "${SCRIPT_DIR}/conf/operator.yaml" ]; then
+        kubectl apply -f "${SCRIPT_DIR}/conf/operator.yaml"
+    else
+        kubectl apply -f "https://download.elastic.co/downloads/eck/${eck_version}/operator.yaml"
     fi
-    kubectl apply --server-side -f "${SCRIPT_DIR}/conf/crds.yaml"
-    kubectl apply -f "${SCRIPT_DIR}/conf/operator.yaml"
 
     # Apply Workload Identity ServiceAccount & StorageClasses idempotently
     kubectl apply -f "${SCRIPT_DIR}/conf/service-accounts.yml"

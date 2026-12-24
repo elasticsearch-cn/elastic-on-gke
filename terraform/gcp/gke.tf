@@ -127,7 +127,7 @@ resource "google_container_cluster" "primary" {
   }
 
   monitoring_config {
-    enable_components = ["SYSTEM_COMPONENTS"]
+    enable_components = ["SYSTEM_COMPONENTS", "CADVISOR"]
     managed_prometheus {
       enabled = true
     }

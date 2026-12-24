@@ -189,7 +189,7 @@ __create_cluster_base() {
         --machine-type "${system_machine_type}" \
         --num-nodes "${initial_nodes}" \
         --logging=SYSTEM,WORKLOAD \
-        --monitoring=SYSTEM \
+        --monitoring=SYSTEM,CADVISOR \
         --enable-managed-prometheus \
         --enable-ip-alias \
         --network "projects/${project_id}/global/networks/${network}" \
@@ -309,9 +309,15 @@ __create_minimal() {
 
 __harden_eck_operator() {
     # Enable ECK operator Prometheus metrics on port 8080 for GMP scraping
-    kubectl -n elastic-system get configmap elastic-operator -o json \
-        | sed 's/metrics-port: 0/metrics-port: 8080/' \
-        | kubectl apply -f -
+    local cm_patch
+    cm_patch="$(kubectl -n elastic-system get configmap elastic-operator -o json \
+        | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+cfg = doc.get("data", {}).get("eck.yaml", "").replace("metrics-port: 0", "metrics-port: 8080")
+print(json.dumps({"data": {"eck.yaml": cfg}}))
+')"
+    kubectl -n elastic-system patch configmap elastic-operator --type=merge -p "${cm_patch}"
 
     # Configure ECK Operator HA (2 replicas + anti-affinity + metrics port + PDB)
     kubectl -n elastic-system patch statefulset elastic-operator --type=strategic -p '{
@@ -346,24 +352,27 @@ __harden_eck_operator() {
     echo "Waiting for HA ECK operator rollout before hardening validating webhooks..."
     kubectl -n elastic-system rollout status statefulset/elastic-operator --timeout=180s
 
-    # S12: Switch validating webhooks to fail-closed while excluding kube-system & elastic-system
+    # S12: Switch validating webhooks to fail-closed via RFC 6902 JSON Patch (preserves caBundle)
     local wh_patch
     wh_patch="$(kubectl get validatingwebhookconfiguration elastic-webhook.k8s.elastic.co -o json \
         | python3 -c '
 import json, sys
 doc = json.load(sys.stdin)
-for wh in doc.get("webhooks", []):
-    wh["failurePolicy"] = "Fail"
-    wh["namespaceSelector"] = {
-        "matchExpressions": [{
-            "key": "kubernetes.io/metadata.name",
-            "operator": "NotIn",
-            "values": ["kube-system", "elastic-system"]
-        }]
-    }
-print(json.dumps(doc))
+ns_sel = {
+    "matchExpressions": [{
+        "key": "kubernetes.io/metadata.name",
+        "operator": "NotIn",
+        "values": ["kube-system", "elastic-system"]
+    }]
+}
+ops = []
+for i, _ in enumerate(doc.get("webhooks", [])):
+    ops.append({"op": "replace", "path": f"/webhooks/{i}/failurePolicy", "value": "Fail"})
+    ops.append({"op": "add", "path": f"/webhooks/{i}/namespaceSelector", "value": ns_sel})
+print(json.dumps(ops))
 ')"
-    printf '%s\n' "${wh_patch}" | kubectl apply -f -
+    kubectl patch validatingwebhookconfiguration elastic-webhook.k8s.elastic.co \
+        --type=json -p "${wh_patch}"
 }
 
 # Setup the deployment environment for Elastic Stack
@@ -373,17 +382,17 @@ __init() {
         --project "${project_id}"
 
     # Install ECK CRDs & Operator (server-side apply avoids 256KB annotation limit on large CRDs)
-    if [ ! -f "${SCRIPT_DIR}/conf/crds.yaml" ]; then
-        curl -fsSL "https://download.elastic.co/downloads/eck/${eck_version}/crds.yaml" \
-            -o "${SCRIPT_DIR}/conf/crds.yaml"
+    if [ "${eck_version}" = "3.6.0" ] && [ -f "${SCRIPT_DIR}/conf/crds.yaml" ]; then
+        kubectl apply --server-side -f "${SCRIPT_DIR}/conf/crds.yaml"
+    else
+        kubectl apply --server-side -f "https://download.elastic.co/downloads/eck/${eck_version}/crds.yaml"
     fi
-    kubectl apply --server-side -f "${SCRIPT_DIR}/conf/crds.yaml"
 
-    if [ ! -f "${SCRIPT_DIR}/conf/operator.yaml" ]; then
-        curl -fsSL "https://download.elastic.co/downloads/eck/${eck_version}/operator.yaml" \
-            -o "${SCRIPT_DIR}/conf/operator.yaml"
+    if [ "${eck_version}" = "3.6.0" ] && [ -f "${SCRIPT_DIR}/conf/operator.yaml" ]; then
+        kubectl apply -f "${SCRIPT_DIR}/conf/operator.yaml"
+    else
+        kubectl apply -f "https://download.elastic.co/downloads/eck/${eck_version}/operator.yaml"
     fi
-    kubectl apply -f "${SCRIPT_DIR}/conf/operator.yaml"
 
     __harden_eck_operator
 

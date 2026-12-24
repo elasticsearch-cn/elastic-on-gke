@@ -114,10 +114,31 @@ jobs:
                   if key in crd_schemas:
                       errors.extend(validate_obj(d.get("spec", {}), crd_schemas[key]["properties"]["spec"], f"{p}[{idx}].spec"))
                   if d.get("kind") == "Elasticsearch":
+                      if p == "templates/es.prod.yml":
+                          http_spec = d["spec"].get("http", {})
+                          sel = http_spec.get("service", {}).get("spec", {}).get("selector", {})
+                          if sel.get("coord") != "on":
+                              errors.append(f"{p}: spec.http.service.spec.selector must route dingo-es-http to coord pods")
+                          sans = http_spec.get("tls", {}).get("selfSignedCertificate", {}).get("subjectAltNames", [])
+                          dns_sans = {s.get("dns") for s in sans}
+                          ip_sans = {s.get("ip") for s in sans}
+                          for req_dns in ("dingo-coord-svc", "dingo-ingest-svc", "localhost"):
+                              if req_dns not in dns_sans:
+                                  errors.append(f"{p}: missing HTTP TLS DNS SAN {req_dns}")
+                          if "127.0.0.1" not in ip_sans:
+                              errors.append(f"{p}: missing HTTP TLS IP SAN 127.0.0.1")
                       for ns in d["spec"].get("nodeSets", []):
                           cfg = ns.get("config", {})
                           if any(k.startswith("xpack.security.authc.anonymous") for k in cfg):
                               errors.append(f"{p}: anonymous auth must not be enabled in {ns['name']}")
+                          if p == "templates/es.prod.yml" and "master" in cfg.get("node.roles", []):
+                              for wm_key in (
+                                  "cluster.routing.allocation.disk.watermark.low",
+                                  "cluster.routing.allocation.disk.watermark.high",
+                                  "cluster.routing.allocation.disk.watermark.flood_stage",
+                              ):
+                                  if wm_key not in cfg:
+                                      errors.append(f"{p}: {ns['name']} missing {wm_key}")
                           for vct in ns.get("volumeClaimTemplates", []):
                               sc = vct["spec"].get("storageClassName")
                               if sc and sc not in storage_classes:
@@ -139,6 +160,12 @@ jobs:
                           lim = c.get("resources", {}).get("limits", {})
                           if req != lim or str(req.get("cpu", "")).endswith("m"):
                               errors.append(f"{p}: {ns['name']} must use integer Guaranteed QoS")
+                          if p == "templates/es.single_node.yml" and int(str(req.get("cpu", "0"))) > 3:
+                              errors.append(f"{p}: {ns['name']} CPU exceeds c3-standard-4 allocatable capacity")
+                  if p == "conf/gmp-alert-rules.yml":
+                      raw = yaml.dump(d)
+                      if "elasticsearch_filesystem_data_free_bytes" in raw:
+                          errors.append(f"{p}: use elasticsearch_filesystem_data_available_bytes instead of free_bytes")
 
           if errors:
               print("\n".join(errors))
