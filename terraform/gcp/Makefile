@@ -1,6 +1,12 @@
 init:
 	@terraform init
 
+fmt:
+	@terraform fmt -check -recursive
+
+validate: init
+	@terraform validate
+
 plan:
 	@terraform plan -out=elastic.tfplan
 
@@ -9,6 +15,6 @@ gke: init plan
 
 clean:
 	@terraform destroy
-	@rm elastic.tfplan
+	@rm -f elastic.tfplan
 
-.PHONY: init gke elastic
+.PHONY: init fmt validate plan gke clean
