@@ -22,7 +22,7 @@ Now we are good to go!
 
 By default, the GKE resources will be launched in `us-central1`, a.k.a [Iowa, USA](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/bin/demo.sh#L7), region as a zonal cluster in zone-a to minimize your demo/PoC costs. Feel free to change & [choose one](https://cloud.google.com/compute/docs/regions-zones) close to you.
 
-**IMPORTANT**: It exposes Elasticsearh through Internal Load Balancer by default, change [es.demo.yml](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/es.demo.yml#L15-L17) configuration to `LoadBalancer` *and* **remove** `Ingress` & `BackendConfig` settings for public Internet access with https. The Internal LB front end uses http with port 80. It's critical to make sure this [demo.sh](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/bin/demo.sh#L72) IPv4 proxy network range for L7 ILB correctly overlapped according to your network configurations.
+**IMPORTANT**: `templates/es.demo.yml` exposes Elasticsearch via an **L4 Internal Passthrough LoadBalancer** (`networking.gke.io/load-balancer-type: "Internal"`, `externalTrafficPolicy: Local` on port `9200`), preserving end-to-end ECK TLS with zero anonymous authentication and no proxy-only subnet required. Remove the `Internal` annotation in [es.demo.yml](./templates/es.demo.yml) if you need public Internet access.
 
 After that you are all set.
 
@@ -153,108 +153,78 @@ We use this credential for Elasticsearch cluster to manage it's snapshots. On GK
 
 Please consult [How to create & manage service accounts](https://cloud.google.com/iam/docs/creating-managing-service-accounts). Simply download the key, a json file, then name it `gcs.client.default.credentials_file` and put it into `conf` dir. We only need the permission to manipulate GCS, so make sure it has only the minimum permissions granted.
 
-or Run `./bin/gcs_serviceaccount.sh` to create a service account and generate the json file to `./conf/gcs.client.default.credentials_file`. Please change the varialbes in the `./bin/gcs_serviceaccount.sh` for your environment.
+#### GCP Workload Identity for GCS Snapshots (Zero Static Keys)
 
-By now, in your *working directory*, you should be able to run `cat ./conf/gcs.client.default.credentials_file` to check the existence and the contents of the file. If you didn't do this, the auto script will later use `$GOOGLE_APPLICATION_CREDENTIALS`  environment variable to copy that file to the destination. You cannot skip this by now let's talk about how to disble in [Advanced topics](https://github.com/elasticsearch-cn/elastic-on-gke#advanced-topics) if you really have to. 
+Elasticsearch `8.x` / `9.x` bundles `repository-gcs` natively and authenticates to Google Cloud Storage via **GKE Workload Identity Federation** — no long-lived JSON private key files are created or mounted.
+
+After creating your GKE cluster (`./bin/gke.sh create`), run:
+
+```bash
+GCS_BUCKET_NAME="<your-snapshot-bucket>" ./bin/gcs_serviceaccount.sh
+```
+
+This creates a hardened GCS bucket (uniform bucket-level access + public access prevention), grants bucket-scoped `roles/storage.objectAdmin` to a dedicated Google Service Account, binds `roles/iam.workloadIdentityUser` to Kubernetes ServiceAccount `default/es-gcs-sa`, and annotates `es-gcs-sa`.
 
 ---
 
 ### Launch GKE/k8s cluster 部署 GKE/k8s 资源池
 
-For production (`init_prod`), run `./bin/gke.sh create` (creates the 3-zone regional GKE cluster on the `stable` channel with native `conf/node-system-config.yaml` kernel/kubelet tuning, all dedicated tainted ES pools, ECK `3.6.0` HA with 2 replicas + PDB, PriorityClasses, and StorageClasses).
+By default, `./bin/gke.sh create` provisions a **hardened 3-zone regional GKE cluster** (`1.36` `stable` channel):
+- **Private Nodes + Cloud NAT + Master Authorized Networks** (`ENABLE_PRIVATE_NODES=true`; override with `ENABLE_PRIVATE_NODES=false` for quick public dev clusters, or supply `MASTER_AUTHORIZED_CIDRS="x.x.x.x/32"`).
+- **Shielded Nodes** (Secure Boot + Integrity Monitoring), **Workload Identity Federation**, **Dataplane V2** (with `conf/network-policies.yml`), **Gateway API** (`standard`), **Image Streaming**, and **Managed Service for Prometheus** (`conf/pod-monitoring.yml`, `conf/gmp-alert-rules.yml`).
+- Dedicated least-privilege node SA support (`./bin/gke.sh create-node-sa`, then export `NODE_SERVICE_ACCOUNT`).
+- **Blue-Green node pool upgrades** (`batch-node-count=1`, `batch-soak-duration=300s`, `node-pool-soak-duration=600s`) on Hot (`c3d-highmem-8-lssd`) and Warm (`c3-highmem-8`) Data pools.
+- **ECK `3.6.0` HA** (`replicas: 2` + PDB + GMP metrics on `:8080` + fail-closed `ValidatingWebhookConfiguration`).
 
+For production (`init_prod`), run `./bin/gke.sh create`.
 For single-node or all-role clusters (`init_single` / `init_allrole`), run `./bin/gke.sh create-minimal`.
 
-#### Think about the ingress by now
+#### Think about the Gateway / Load Balancer
 
-You can easily change whatever you want, but you'd better think about this by now since you may need to update the deployment files.
+##### Option 1: GKE Gateway API (Global External L7 HTTPS + TCP HealthCheck + Cloud Armor) (**Recommended**)
 
-We enabled all data security options, so all the communications are secured too.
+[templates/lb.yml](./templates/lb.yml) uses **GKE Gateway API** (`gke-l7-global-external-managed`) with `appProtocol: HTTPS` for end-to-end TLS, **TCP `HealthCheckPolicy`** on Elasticsearch (`:9200`) and APM (`:8200`) (requiring **zero anonymous authentication** on Elasticsearch), `HTTPS /login` health check on Kibana (`:5601`), tuned `GCPBackendPolicy` timeouts/draining, and optional **Cloud Armor** WAF/rate limiting.
 
-##### Option 1: GLB with forced https (**Highly recommended** because of **security**)
+1. Reserve a global static IP and point your DNS **A** records (`k8na`, `k8es.ingest`, `k8es.client`, `k8apm`) to it:
+   ```bash
+   ./bin/glb.sh reserve
+   ```
+2. Provision Google Cloud Certificate Manager map (`dingo-es-cert-map`):
+   ```bash
+   DOMAINS="k8es.ingest.<domain>,k8es.client.<domain>,k8na.<domain>,k8apm.<domain>" ./bin/glb.sh cert-map
+   ```
+3. (Optional, recommended) Create the baseline Cloud Armor WAF & rate-limiting policy and uncomment `securityPolicy: dingo-es-armor-policy` in `./deploy/lb.yml`:
+   ```bash
+   ALLOWED_CIDRS="<your-office-cidr>" ./bin/glb.sh armor
+   ```
+4. Update hostnames in `./deploy/lb.yml`, then deploy after Elasticsearch/Kibana/APM are up:
+   ```bash
+   ./bin/glb.sh deploy
+   ```
 
-The only prerequisite here is you need a domain name, let's assume it is `bindiego.com`.
+##### Option 2: Regional L4 TCP LoadBalancer
 
-Let's take an overview of the connections,
+Uncomment `spec.http.service.spec.type: LoadBalancer` in `./deploy/es.yml` or `./deploy/kbn.yml` (add `networking.gke.io/load-balancer-type: "Internal"` for VPC-internal L4 TLS access).
 
-Data ---https---> Global Load Balancer ---https---> Ingest nodes
-
-Clients ---https---> Global Load Balancer ---https---> Coordinating nodes
-
-Kibana --https---> Global Load Balancer ---https---> Kibana(s)
-
-As you can see, we don't terminate the `https` protocol  for the LB's backends. You can certainly do by updating the yml files accordingly, let's talk about that later.
-
-It's the time to reserve an Internet IP address for your domain. 
-
-Run `./bin/glb.sh reserve`, this should print out the actual IP address for you. If you missed for whatever reason, you will always be able to retrieve it by `./bin/glb.sh status`
-
-OK, time to configure your DNS
-
-I have added 3 sub-domains for Kibana, Elasticsearch ingest & Elasticsearch client respectively. You can do that by adding 3 **A** records 
-
-- k8na.bindiego.com
-- k8es.ingest.bindiego.com
-- k8es.client.bindiego.com
-
-all pointing to the static IP address you just reserved.
-
-Optionally, you may want to add a DNS **CAA** record to specify the authority who sign the certificate. This is super important for China mainland users, since in this *quickstart* sample we are going to use [Google managed certificate](https://cloud.google.com/load-balancing/docs/ssl-certificates/google-managed-certs?hl=hu-HU) for simplicity. Or Google signed ones will have the keyword **Google** and potentially could be blocked by the [GFW](https://en.wikipedia.org/wiki/Great_Firewall). 
-
-- Google `CAA 0 issue "pki.goog"`
-- Letsencrypt `CAA 0 issue "letsencrypt.org"`
-
-You will need to update 2 files now,
-
-- `./deploy/cert.yml` consult the template [`cert.yml`](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/cert.yml)
-- `./deploy/lb.yml` consult the template [`lb.yml`](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/lb.yml)
-
-Better do a quick `find & replace` in the text editor of your choice to have those domains configured properly according to your environment.
-
-Once you done, it's the time to run `./bin/glb.sh cert`, wait the last step to deploy the GLB.
-
-##### Option 2: Regional TCP LB
-
-This one is really simple, depends on which service you would like to expose, simply uncomment the `spec.http` sections in either [`./deploy/es.yml`](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/es.all_role.yml#L7-L10) or [`./deploy/kbn.yml`](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/kbn.yml#L8-L11) or both. And you **do not** need to deploy the GLB in the end as you will do for option 1.
-
-This will setup up regional TCP LB for your deployments respectively. Make sure you access the `ip:port` by using **`https`** protocol.
-
-Be cautious if you didn't setup the certificates properly or used the default custom ones, when you try to connect to this secured (ssl enabled) cluster. You could simply bypass the verification in curl by using `curl --insecure` option. But for encrypted communication in code, here let's use java as an example, you could consult the [official docs](https://www.elastic.co/guide/en/elasticsearch/client/java-rest/current/_encrypted_communication.html)
-
-这里要非常注意的就是如果你自己生成的证书，或者使用默认的证书，你应该会遇到下面的问题，我们这里提供了解决方法。
-
-As you could see in the [sample code](https://github.com/elastic/elasticsearch/blob/master/client/rest/src/test/java/org/elasticsearch/client/documentation/RestClientDocumentation.java#L406), you will need to **craft** an [`SSLContext`](https://docs.oracle.com/en/java/javase/11/docs/api/java.base/javax/net/ssl/SSLContext.html), something like this:
+When connecting programmatically to ECK's built-in CA-signed TLS certificates, **never disable certificate verification** (`X509TrustManager` no-op / `NoopHostnameVerifier`). Instead, extract ECK's CA certificate (`kubectl get secret dingo-es-http-certs-public -o go-template='{{index .data "ca.crt" | base64decode}}' > ca.crt`) and load it into a proper `TrustManagerFactory`:
 
 ```java
-try {
-    // SSLContext context = SSLContext.getInstance("SSL");
-    SSLContext context = SSLContext.getInstance("TLS");
-
-    context.init(null, new TrustManager[] {
-        new X509TrustManager() {
-            public void checkClientTrusted(X509Certificate[] chain, String authType) {}
-
-            public void checkServerTrusted(X509Certificate[] chain, String authType) {}
-
-            public X509Certificate[] getAcceptedIssuers() { return null; }
-        }
-    }, null);
-
-    httpAsyncClientBuilder.setSSLContext(context)
-        .setSSLHostnameVerifier(NoopHostnameVerifier.INSTANCE);
-} catch (NoSuchAlgorithmException ex) {
-    logger.error("Error when setup dummy SSLContext", ex);
-} catch (KeyManagementException ex) {
-    logger.error("Error when setup dummy SSLContext", ex);
-} catch (Exception ex) {
-    logger.error("Error when setup dummy SSLContext", ex);
+CertificateFactory cf = CertificateFactory.getInstance("X.509");
+Certificate caCert;
+try (InputStream is = Files.newInputStream(Paths.get("/mnt/elastic/ca/ca.crt"))) {
+    caCert = cf.generateCertificate(is);
 }
+KeyStore trustStore = KeyStore.getInstance(KeyStore.getDefaultType());
+trustStore.load(null, null);
+trustStore.setCertificateEntry("es-ca", caCert);
+
+TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+tmf.init(trustStore);
+
+SSLContext sslContext = SSLContext.getInstance("TLS");
+sslContext.init(null, tmf.getTrustManagers(), null);
+// Pass sslContext to RestClient / Elasticsearch Java Client with default hostname verification enabled.
 ```
-
-Basically, the above code does two things
-
-- A Dummy SSL context
-- Turn off the Hostname verifier
 
 ##### Option 3: Internal access only
 
@@ -309,67 +279,19 @@ We done by now. Further things todo:
 - Setup the file repo & snapshots to backup your data 
 - Go to [Advanced topics](https://github.com/bindiego/local_services/tree/develop/k8s/gke/elastic#advanced-topics) for more complex setups, mostly about manipulating yml files.
 
-### Setup file repository & snapshots
+### Post-Deploy Bootstrap: GCS Snapshots (SLM), Hot->Warm ILM, Least-Privilege API Keys & GMP Metrics
 
-Configure GCS (Google Cloud Storage) bucket
+Run the declarative bootstrap script after Elasticsearch is green:
 
-```
-PUT /_snapshot/dingo_gcs_repo
-{
-    "type": "gcs",
-    "settings": {
-      "bucket": "bucket_name",
-      "base_path": "es_backup",
-      "compress": true
-    }
-}
+```bash
+GCS_BUCKET_NAME="<your-snapshot-bucket>" ./bin/bootstrap_ilm_slm.sh
 ```
 
-or
-
-```
-curl -X PUT \
-  -u "elastic:<password>" \
-  "https://k8es.client.bindiego.com/_snapshot/dingo_gcs_repo" \
-  -H "Content-Type: application/json" -d '{
-    "type": "gcs",
-      "settings": {
-        "bucket": "bucket_name",
-        "base_path": "es_backup",
-        "compress": true
-      }
-  }' 
-```
-
-Test snapshot
-
-```
-PUT /_snapshot/dingo_gcs_repo/test-snapshot
-```
-
-or, configure native **Snapshot Lifecycle Management (SLM)** (recommended over external CronJobs for automated retention & pruning):
-
-```
-PUT /_slm/policy/daily-gcs-snapshots
-{
-  "schedule": "0 30 1 * * ?",
-  "name": "<daily-snap-{now/d}>",
-  "repository": "dingo_gcs_repo",
-  "config": {
-    "indices": ["*"],
-    "include_global_state": true
-  },
-  "retention": {
-    "expire_after": "30d",
-    "min_count": 5,
-    "max_count": 50
-  }
-}
-```
-
-Alternatively, a Kubernetes CronJob template is provided at `deploy/snapshotter.yml` (copied by `make init`).
-
-More details about [Snapshot & restore](https://www.elastic.co/guide/en/elasticsearch/reference/current/snapshot-restore.html) and lifecycle policies etc.
+This connects over CA-verified TLS (`dingo-es-http-certs-public`) to:
+1. Register & verify `dingo_gcs_repo` using GKE Workload Identity (no JSON key file).
+2. Create `dingo-hot-warm-ilm` (Hot NVMe → Warm Hyperdisk Balanced rollover at 50GB / 7d, delete at 90d) and default index template `dingo-hot-warm-defaults` enforcing `number_of_replicas: 1` + `data_hot` routing.
+3. Configure native SLM (`daily-gcs-snapshots`, 30d retention).
+4. Mint least-privilege API keys (`dingo-snapshot-api-key` for `deploy/snapshotter.yml` and `dingo-metrics-api-key` for `conf/elasticsearch-exporter.yml`) and deploy the Prometheus Elasticsearch Exporter + GMP `PodMonitoring` + `conf/gmp-alert-rules.yml`.
 
 ## Kibana
 
@@ -468,9 +390,32 @@ Instead of running a privileged DaemonSet to loop `sysctl`, GKE natively applies
 - `transparentHugepageEnabled: NEVER` & `transparentHugepageDefrag: NEVER`
 - `vm.max_map_count: "1048576"`, `vm.swappiness: "1"`, `fs.file-max: "2097152"`, `net.core.somaxconn: "32768"`, `net.core.netdev_max_backlog: "16384"`, `net.netfilter.nf_conntrack_max: "524288"`
 
-### Benchmarking 性能压测
+### Benchmarking & Chaos Drills 性能压测与容灾演练
 
-Use Elastic's official [Rally](https://github.com/elastic/rally) benchmarking suite for reproducible P50/P95/P99 latency, indexing throughput, and error-rate testing (the legacy `dingoperf` loader has been retired).
+Use Elastic's official **Rally** harness in [bench/README.md](./bench/README.md) (`./bin/bench.sh run` / `./bin/bench.sh logs`) with CA-verified TLS, `request_cache_enabled: false`, `number_of_replicas: 1`, and `--on-error=abort` for reproducible P50/P95/P99 latency and zone/node-kill failover validation.
+
+### Regional Artifact Registry Mirroring (Optional)
+
+For private clusters and faster GKE Image Streaming pulls, mirror all Elastic/ECK images into Artifact Registry:
+
+```bash
+REGION=us-central1 ./bin/mirror_images.sh
+make init_prod region=us-central1 image_registry=us-central1-docker.pkg.dev/<PROJECT_ID>/elastic-stack
+```
+
+### Opt-In Local NVMe Raw-Block Persistence (`HOT_STORAGE_MODE=block`)
+
+By default `es-data-hot-pool` uses `--ephemeral-storage-local-ssd` (`emptyDir`, zero extra provisioners; requires `number_of_replicas >= 1`). If you want Hot Data pods to retain NVMe data across same-node container restarts, provision with `HOT_STORAGE_MODE=block ./bin/gke.sh create` (`--local-nvme-ssd-block`) and pair `dingo-local-nvme` in [conf/storage.yml](./conf/storage.yml) with the Kubernetes Local Volume Static Provisioner or DirectPV.
+
+### Opt-In Elastic Stack 9.6.0 Track
+
+`8.19.26` is the default release. To generate `9.6.0` manifests (all Kibana `requestHeadersAllowlist` and built-in `repository-gcs` prerequisites are already met):
+
+```bash
+make init_prod region=us-central1 version=9.6.0
+```
+
+> Before upgrading an existing `8.19.x` cluster to `9.6.0`, run Kibana's **Upgrade Assistant** and ensure no `7.x`-created indices remain.
 
 ### Elasticsearch nodes topology, affinity & node/pool selection
 
