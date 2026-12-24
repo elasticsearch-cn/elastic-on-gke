@@ -129,7 +129,7 @@ spec:
       interval: 30s
       rules:
         - alert: EckOperatorUnavailable
-          expr: sum(up{pod=~"elastic-operator-.*"}) < 1
+          expr: (sum(up{pod=~"elastic-operator-.*"}) or vector(0)) < 1
           for: 3m
           labels:
             severity: critical

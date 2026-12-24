@@ -17,6 +17,19 @@ kubectl -n elastic-system patch statefulset elastic-operator --type=strategic -p
     "replicas": 2,
     "template": {
       "spec": {
+        "affinity": {
+          "podAntiAffinity": {
+            "preferredDuringSchedulingIgnoredDuringExecution": [{
+              "weight": 100,
+              "podAffinityTerm": {
+                "labelSelector": {
+                  "matchLabels": {"control-plane": "elastic-operator"}
+                },
+                "topologyKey": "kubernetes.io/hostname"
+              }
+            }]
+          }
+        },
         "containers": [{
           "name": "manager",
           "ports": [{"containerPort": 8080, "name": "metrics", "protocol": "TCP"}]

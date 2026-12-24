@@ -12,7 +12,7 @@ Once you checked out this repo, stay in the repository root as your working dire
 
 In case you do **not** have `gcloud` installed, you can run `./bin/gcloud.sh install` to get it. This will have the cloud SDK installed in your `$HOME/google-cloud-sdk` directory. Add the full path of `bin` folder to your `$PATH` to make it works.
 
-Run `./bin/gcloud.sh` for other usages, but importantly, make sure you have `kubectl` properly installed, or you can run `./bin/gcloud.sh kubectl` to have it setted up.
+Run `./bin/gcloud.sh` for other usages, and make sure `kubectl` is installed (or run `./bin/gcloud.sh kubectl` to install it).
 
 Now we are good to go!
 
@@ -20,7 +20,7 @@ Now we are good to go!
 
 ## Quickstart 快速开始（一键启动，用于测试、演示、PoC）
 
-By default, the GKE resources will be launched in `us-central1`, a.k.a [Iowa, USA](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/bin/demo.sh#L7), region as a zonal cluster in zone-a to minimize your demo/PoC costs. Feel free to change & [choose one](https://cloud.google.com/compute/docs/regions-zones) close to you.
+By default, the GKE resources will be launched in `us-central1` (Iowa, USA — see [bin/demo.sh](./bin/demo.sh)) as a zonal cluster in `zone-a` to minimize demo/PoC costs. Feel free to override `REGION` and [choose a region](https://cloud.google.com/compute/docs/regions-zones) close to you.
 
 **IMPORTANT**: `templates/es.demo.yml` exposes Elasticsearch via an **L4 Internal Passthrough LoadBalancer** (`networking.gke.io/load-balancer-type: "Internal"`, `externalTrafficPolicy: Local` on port `9200`), preserving end-to-end ECK TLS with zero anonymous authentication and no proxy-only subnet required. Remove the `Internal` annotation in [es.demo.yml](./templates/es.demo.yml) if you need public Internet access.
 
@@ -46,11 +46,10 @@ Elasticsearch status:
 }
 ---------------------------------
 
-Kibana public address:  https://35.201.182.178:5601
-Elasticsearch public address:  https://35.234.3.182:9200
-Elasticsearch internal address:  http://10.128.0.13
-Username:  elastic
-Password:  password
+Kibana public address: https://35.201.182.178:5601
+Elasticsearch TLS address: https://10.128.0.13:9200
+Username: elastic
+Password: <generated-password>
 =================================
 ```
 
@@ -147,12 +146,6 @@ Run `make init_allrole` (pair with `./bin/gke.sh create-minimal`; scale `default
 
 Run `make init_prod` (pair with `./bin/gke.sh create`).
 
-#### GCP service account for GCS(Snapshots)
-
-We use this credential for Elasticsearch cluster to manage it's snapshots. On GKE, we use [GCS](https://cloud.google.com/storage) (an object store on GCP) for that purpose.
-
-Please consult [How to create & manage service accounts](https://cloud.google.com/iam/docs/creating-managing-service-accounts). Simply download the key, a json file, then name it `gcs.client.default.credentials_file` and put it into `conf` dir. We only need the permission to manipulate GCS, so make sure it has only the minimum permissions granted.
-
 #### GCP Workload Identity for GCS Snapshots (Zero Static Keys)
 
 Elasticsearch `8.x` / `9.x` bundles `repository-gcs` natively and authenticates to Google Cloud Storage via **GKE Workload Identity Federation** — no long-lived JSON private key files are created or mounted.
@@ -246,38 +239,31 @@ You will need this credential to login to Kibana or talking to Elasticsearch clu
 
 `./bin/kbn.sh deploy`
 
-#### Kibana health check
+> Kibana's `/login` HTTPS health check is configured declaratively via `HealthCheckPolicy` (`dingo-kbn-svc-hc`) in [templates/lb.yml](./templates/lb.yml).
 
-[Proposed fix](https://github.com/bindiego/local_services/commit/c1bf7d51a7fa9e90e7e8b113628f49e7d17f04bd#diff-17354ce2a6ce77a7239a4a671ef0308a)
-
-Or manually edit the Health Check, replace `/` with `/login` after you deployed the *ingress*.
-
-### Deploy the GLB for ingress
+### Deploy the Global Load Balancer (Gateway API)
 
 `./bin/glb.sh deploy`
 
-After this you should be able to test your cluster, assume the domain is `bindiego.com`
+Once the Gateway and Certificate Manager certificates are active (replace `bindiego.com` with your domain):
 
-1. Access Kibana via `k8na.bindiego.com` with username `elastic` and password from `./bin/es.sh password`
+1. Access Kibana via `https://k8na.bindiego.com` with username `elastic` and password from `./bin/es.sh password`.
 
-2. Test Elasticsearch ingest nodes
+2. Test Elasticsearch ingest nodes:
 
-```
-curl -u "elastic:<passwd>" -k "https://k8es.ingest.bindiego.com"
-```
-
-3. Test Elasticsearch coordinating nodes
-
-```
-curl -u "elastic:<passwd>" -k "https://k8es.client.bindiego.com"
+```shell
+curl -u "elastic:<passwd>" "https://k8es.ingest.bindiego.com"
 ```
 
-Feel free to remove `-k` option since your certificate is managed by Google.
+3. Test Elasticsearch coordinating nodes:
 
-We done by now. Further things todo:
+```shell
+curl -u "elastic:<passwd>" "https://k8es.client.bindiego.com"
+```
 
-- Setup the file repo & snapshots to backup your data 
-- Go to [Advanced topics](https://github.com/bindiego/local_services/tree/develop/k8s/gke/elastic#advanced-topics) for more complex setups, mostly about manipulating yml files.
+Next steps:
+- Run `./bin/bootstrap_ilm_slm.sh` below to configure GCS snapshots (SLM), Hot→Warm ILM, and GMP Prometheus metrics.
+- See [Advanced topics](#advanced-topics) for tuning storage, sizing, upgrades, and benchmarking.
 
 ### Post-Deploy Bootstrap: GCS Snapshots (SLM), Hot->Warm ILM, Least-Privilege API Keys & GMP Metrics
 
@@ -301,31 +287,31 @@ This connects over CA-verified TLS (`dingo-es-http-certs-public`) to:
 kubectl create secret generic kibana-elasticsearch-credentials --from-literal=elasticsearch.password=$PASSWORD
 ```
 
-```
-apiVersion: kibana.k8s.elastic.co/v1
-kind: Kibana
-metadata:
-  name: kbn
-  spec:
-    version: 8.15.5
-    count: 1
-    config:
-      elasticsearch.hosts:
-        - https://elasticsearch.example.com:9200
-      elasticsearch.username: elastic
-    secureSettings:
-      - secretName: kibana-elasticsearch-credentials
-```
-
-or the Elasticsearch cluster is using a slef-signed certificate, create a k8s secret containing the CA certificate and mount to the Kibana container as follows
-
-```
+```yaml
 apiVersion: kibana.k8s.elastic.co/v1
 kind: Kibana
 metadata:
   name: kbn
 spec:
-  version: 8.15.5
+  version: 8.19.26
+  count: 1
+  config:
+    elasticsearch.hosts:
+      - https://elasticsearch.example.com:9200
+    elasticsearch.username: elastic
+  secureSettings:
+    - secretName: kibana-elasticsearch-credentials
+```
+
+If the external Elasticsearch cluster uses a self-signed or private CA certificate, create a Kubernetes Secret containing the CA certificate and mount it into the Kibana container:
+
+```yaml
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata:
+  name: kbn
+spec:
+  version: 8.19.26
   count: 1
   config:
     elasticsearch.hosts:
@@ -419,19 +405,15 @@ make init_prod region=us-central1 version=9.6.0
 
 ### Elasticsearch nodes topology, affinity & node/pool selection
 
-Topology is defined by `spec.nodeSets`, you may adjust accordingly to your design apart from the [predefined ones](https://github.com/elasticsearch-cn/elastic-on-gke#choose-a-predefined-elasticsearch-deployment)
+Topology is defined by `spec.nodeSets` in [templates/es.prod.yml](./templates/es.prod.yml) (and [templates/es.all_role.yml](./templates/es.all_role.yml)).
 
-Affnity is controlled in [deployment yaml](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/es.prod.yml#L85), used to do shard allocation awareness etc. 
-
-GKE specific **node pool** selection is configured in [deployment yaml](https://github.com/elasticsearch-cn/elastic-on-gke/blob/develop/templates/es.prod.yml#L83), this could speparate different roles with different k8s/GKE nodes. E.g. Kibana, APM server and various Elasticsearch nodes.
+- Hard per-role `podAntiAffinity` (`requiredDuringSchedulingIgnoredDuringExecution`) and zonal `nodeAffinity` enforce 3-zone placement and forced shard allocation awareness.
+- GKE **node pool** selection (`nodeSelector: cloud.google.com/gke-nodepool`) paired with pool taints/tolerations (`es-role=<role>:NoSchedule`) and `PriorityClass` tiers (`es-master-critical`, `es-data-high`, `es-client-medium`) isolate Masters, Hot Data, Warm Data, Client (Ingest/Coord), ML, and System/Kibana/APM workloads.
 
 ### k8s/GKE cluster node & Elasticsearch node sizing
 
-This could be a long topic to discuss, we actually want to hide the size of GKE node under the hood, let it depends on the Elasticsearch node's size. Let's skip the details and directly draw the conclusion,
-
-- We have set the ES nodeSet affinity so data nodes will try to avoid host on the same machine (VM)
-- If we can limit the GKE node size slightly larger than ES node, then we may avoid sharing compute resources across different nodeSets / roles
-- For all role ES nodes, [Pod Topology Spread Constraints](https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/) is another way to evenly ditribute ES nodes rather than set `affinity`. In that way we may not be able to do the *shared allocation awarenness* by using current version of ECK.
+- Size each dedicated GKE node pool slightly above the Elasticsearch pod requests/limits with **integer `Guaranteed` CPUs** (`requests.cpu == limits.cpu`) so kubelet's `cpuManagerPolicy: static` pins exclusive cores without CFS throttling.
+- For all-role clusters, Kubernetes [Pod Topology Spread Constraints](https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/) or ECK's native `nodeSets[].zoneAwareness` can distribute pods across zones cleanly.
 
 #### Scale GKE cluster node pools
 
@@ -462,9 +444,9 @@ Node memory: `spec.nodeSets.podTemplate.spec.containers.resources.requests.memor
 
 JVM heap size: `spec.nodeSets.podTemplate.spec.containers.env`for variable `ES_JAVA_OPTS`
 
-We generally double the total memory upon JVM heap for `Data nodes` with 64GB maximum. [Here](https://gist.github.com/bindiego/3a0e73aa2e7ec17188f1c9c4cc8b7198) is the reason and why you should keep the heap size between 26GB and 31GB.
+We allocate ~50% of container memory to JVM heap on **Data nodes** (up to the ~31 GB Compressed OOPs ceiling, leaving ~50% for off-heap + Linux Lucene page cache — e.g., `52Gi` RAM / `-Xms26g -Xmx26g`). [Here](https://gist.github.com/bindiego/3a0e73aa2e7ec17188f1c9c4cc8b7198) is why JVM heap should stay under 31–32 GB.
 
-Other nodes we only add 1GB extra above the heap size, hence uaually 32GB maxinum. Very occasionally, you may need your coordinating nodes beyond that, consult our ES experts you could reach out :)
+For **Master / Ingest / Coordinating** nodes, keep JVM heap at ~50% of container RAM (e.g., `8Gi`/`4g` Master, `14Gi`/`7g` Ingest, `10Gi`/`5g` Coord) so Metaspace, GC structures, and Netty direct buffers never trigger cgroup OOMKills. For **ML** nodes, invert the ratio (`20Gi` RAM / `4g` heap) because Elasticsearch ML runs native C++ `autodetect` processes outside the JVM.
 
 2. All others
 
@@ -472,7 +454,7 @@ Memory: `spec.podTemplate.spec.containers.resources.requests.memory` & `spec.pod
 
 ### Upgrade Elastic Stack 升级Elasticsearch
 
-Simply update `spec.version` in yaml and `make <your choice of topology>`, then run `./deploy/es.sh deploy` and you done. All other services, e.g. Kibana, APM are the same.
+Run `make init_prod version=<target-version>` (or edit `spec.version` in `./deploy/es.yml`), then run `./bin/es.sh deploy` (and `./bin/kbn.sh deploy`, `./bin/apm.sh deploy`). ECK orchestrates a graceful rolling upgrade automatically.
 
 只要把部署yaml文件里的版本升级到目标版本，再次 deploy 就可以了。整个升级动作会由operator自动操作完成，过程根据情况可能很快也会比较漫长。
 
@@ -499,25 +481,30 @@ git pull
 
 #### Delete unassigned shards to restore cluster health
 
-**Cautious:** deleteing the unassigned shard is the one last bet to fix your cluster health. You should always try to reaasign or recover the data instead. Here lets only focus on deletion.
+**Caution:** deleting an index with unassigned shards is a last resort — always inspect allocation explanations and attempt reroute/recovery first.
 
-- check unassigned shards & allocation explanation first (always attempt reroute/recovery before deleting):
+- Extract ECK's CA certificate and inspect unassigned shards:
 
 ```shell
-curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cluster/allocation/explain?pretty"
-curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cluster/health?pretty" | grep unassigned_shards
+kubectl get secret dingo-es-http-certs-public -o go-template='{{index .data "ca.crt" | base64decode}}' > ca.crt
+curl --cacert ca.crt -u "elastic:<password>" "https://<elastichost>:9200/_cluster/allocation/explain?pretty"
+curl --cacert ca.crt -u "elastic:<password>" "https://<elastichost>:9200/_cluster/health?pretty" | grep unassigned_shards
+curl --cacert ca.crt -u "elastic:<password>" "https://<elastichost>:9200/_cat/shards?v" | grep UNASSIGNED
 ```
 
-- inspect unassigned shards:
+- As a last resort, explicitly delete only the verified broken index by name:
 
 ```shell
-curl -k -u "elastic:<password>" "https://<elastichost>:9200/_cat/shards?v" | grep UNASSIGNED
-```
-
-- as a last resort, explicitly delete only the verified broken index by name:
-
-```shell
-curl -k -u "elastic:<password>" -XDELETE "https://<elastichost>:9200/<specific-index-name>"
+curl --cacert ca.crt -u "elastic:<password>" -XDELETE "https://<elastichost>:9200/<specific-index-name>"
 ```
 
 #### Clean up
+
+```shell
+./bin/glb.sh clean
+./bin/apm.sh clean
+./bin/kbn.sh clean
+./bin/es.sh clean
+./bin/gke.sh delete
+```
+> Because production StorageClasses use `reclaimPolicy: Retain`, Persistent Disks are preserved after cluster deletion until you explicitly delete them in Compute Engine.
