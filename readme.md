@@ -137,12 +137,12 @@ Run `make init_allrole` (pair with `./bin/gke.sh create-minimal`; scale `default
 | **Master** | `es-master-pool` (`c3-standard-4`) | `dingo-hyperdisk-balanced` (80Gi) | 1 | 1 | 1 |
 | **Hot Data** (`data_hot, data_content`) | `es-data-hot-pool` (`c3d-highmem-8-lssd`) | Local NVMe SSD (375Gi via `--ephemeral-storage-local-ssd`) | 1 | 1 | 1 |
 | **Warm Data** (`data_warm`) | `es-data-warm-pool` (`c3-highmem-8`) | `dingo-hyperdisk-balanced-high` (512Gi) | 1 | 1 | 1 |
-| **Ingest** (`ingest`) | `es-client-pool` (`c3-standard-8`) | `dingo-hyperdisk-balanced` (40Gi) | 1 | 1 | 1 |
-| **Coordinating** (`[]`) | `es-client-pool` (`c3-standard-8`) | `dingo-hyperdisk-balanced` (40Gi) | 1 | 1 | 1 |
+| **Ingest** (`ingest`) | `es-client-pool` (`c3-standard-8`) | `emptyDir` (`10Gi` limit, stateless) | 1 | 1 | 1 |
+| **Coordinating** (`[]`) | `es-client-pool` (`c3-standard-8`) | `emptyDir` (`10Gi` limit, stateless) | 1 | 1 | 1 |
 | **ML** (`ml`) | `es-ml-pool` (`c3-highmem-4`, autoscaled `0..3`) | `dingo-hyperdisk-balanced` (40Gi) | 1 (any zone) | — | — |
 | **System / Kibana / APM / ECK HA** | `default-pool` (`c3-standard-4`) | `hyperdisk-balanced` boot disk | ECK/Kibana/APM spread across 3 zones | | |
 
-> **Important (Hot Data Local NVMe Durability):** Because `es-data-hot-pool` mounts node-local NVMe SSDs via `emptyDir` for sub-millisecond I/O latency, any node reboot/replacement clears that node's local NVMe drive. All indices on the Hot tier **must** maintain `number_of_replicas >= 1` across the 3 zones (enforced by forced zone awareness) alongside scheduled GCS snapshots.
+> **Important (Hot Data Local NVMe Durability):** Because `es-data-hot-pool` mounts node-local NVMe SSDs via `emptyDir` for sub-millisecond I/O latency, any node reboot/replacement clears that node's local NVMe drive. All indices on the Hot tier **must** maintain `number_of_replicas >= 1` across the 3 zones (enforced by forced zone awareness) alongside scheduled GCS snapshots. Dedicated Masters enforce `70%` / `75%` / `80%` disk watermarks to halt writes ahead of GKE kubelet's `85%` `DiskPressure` eviction threshold, and `dingo-es-http` routes internal HTTP traffic strictly to Coordinating pods (`coord: 'on'`).
 
 Run `make init_prod` (pair with `./bin/gke.sh create`).
 
@@ -275,7 +275,7 @@ GCS_BUCKET_NAME="<your-snapshot-bucket>" ./bin/bootstrap_ilm_slm.sh
 
 This connects over CA-verified TLS (`dingo-es-http-certs-public`) to:
 1. Register & verify `dingo_gcs_repo` using GKE Workload Identity (no JSON key file).
-2. Create `dingo-hot-warm-ilm` (Hot NVMe → Warm Hyperdisk Balanced rollover at 50GB / 7d, delete at 90d) and default index template `dingo-hot-warm-defaults` enforcing `number_of_replicas: 1` + `data_hot` routing.
+2. Create `dingo-hot-warm-ilm` (Hot NVMe → Warm Hyperdisk Balanced rollover at 50GB / 7d, delete at 90d) and default data stream index template `dingo-hot-warm-defaults` (`app-logs-*`, `app-metrics-*`, priority `250`) enforcing `number_of_replicas: 1` + `data_hot` routing.
 3. Configure native SLM (`daily-gcs-snapshots`, 30d retention).
 4. Mint least-privilege API keys (`dingo-snapshot-api-key` for `deploy/snapshotter.yml` and `dingo-metrics-api-key` for `conf/elasticsearch-exporter.yml`) and deploy the Prometheus Elasticsearch Exporter + GMP `PodMonitoring` + `conf/gmp-alert-rules.yml`.
 
@@ -378,7 +378,7 @@ Instead of running a privileged DaemonSet to loop `sysctl`, GKE natively applies
 
 ### Benchmarking & Chaos Drills 性能压测与容灾演练
 
-Use Elastic's official **Rally** harness in [bench/README.md](./bench/README.md) (`./bin/bench.sh run` / `./bin/bench.sh logs`) with CA-verified TLS, `request_cache_enabled: false`, `number_of_replicas: 1`, and `--on-error=abort` for reproducible P50/P95/P99 latency and zone/node-kill failover validation.
+Use Elastic's official **Rally** harness in [bench/README.md](./bench/README.md) (`./bin/bench.sh run` / `./bin/bench.sh logs`) with CA-verified TLS, `index.requests.cache.enable=false`, `number_of_replicas: 1`, and `--on-error=abort` for reproducible P50/P95/P99 latency and zone/node-kill failover validation.
 
 ### Regional Artifact Registry Mirroring (Optional)
 

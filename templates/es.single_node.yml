@@ -4,6 +4,16 @@ metadata:
   name: dingo
 spec:
   version: 8.19.26
+  http:
+    tls:
+      selfSignedCertificate:
+        subjectAltNames:
+        - dns: dingo-coord-svc
+        - dns: dingo-coord-svc.default.svc
+        - dns: dingo-ingest-svc
+        - dns: dingo-ingest-svc.default.svc
+        - dns: localhost
+        - ip: 127.0.0.1
   volumeClaimDeletePolicy: DeleteOnScaledownOnly
   nodeSets:
   - name: dingli
@@ -39,14 +49,14 @@ spec:
         - name: elasticsearch
           resources:
             requests:
-              memory: 24Gi
-              cpu: '6'
+              memory: 8Gi
+              cpu: '2'
             limits:
-              memory: 24Gi
-              cpu: '6'
+              memory: 8Gi
+              cpu: '2'
           env:
           - name: ES_JAVA_OPTS
-            value: -Xms12g -Xmx12g
+            value: -Xms4g -Xmx4g
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS

@@ -16,6 +16,22 @@ metadata:
   name: dingo
 spec:
   version: 8.19.26
+  http:
+    service:
+      spec:
+        selector:
+          common.k8s.elastic.co/type: elasticsearch
+          elasticsearch.k8s.elastic.co/cluster-name: dingo
+          coord: 'on'
+    tls:
+      selfSignedCertificate:
+        subjectAltNames:
+        - dns: dingo-coord-svc
+        - dns: dingo-coord-svc.default.svc
+        - dns: dingo-ingest-svc
+        - dns: dingo-ingest-svc.default.svc
+        - dns: localhost
+        - ip: 127.0.0.1
   volumeClaimDeletePolicy: DeleteOnScaledownOnly
   updateStrategy:
     changeBudget:
@@ -29,6 +45,9 @@ spec:
       - master
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      cluster.routing.allocation.disk.watermark.low: 70%
+      cluster.routing.allocation.disk.watermark.high: 75%
+      cluster.routing.allocation.disk.watermark.flood_stage: 80%
       node.attr.zone: us-central1-a
     volumeClaimTemplates:
     - metadata:
@@ -94,6 +113,9 @@ spec:
       - master
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      cluster.routing.allocation.disk.watermark.low: 70%
+      cluster.routing.allocation.disk.watermark.high: 75%
+      cluster.routing.allocation.disk.watermark.flood_stage: 80%
       node.attr.zone: us-central1-b
     volumeClaimTemplates:
     - metadata:
@@ -159,6 +181,9 @@ spec:
       - master
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
+      cluster.routing.allocation.disk.watermark.low: 70%
+      cluster.routing.allocation.disk.watermark.high: 75%
+      cluster.routing.allocation.disk.watermark.flood_stage: 80%
       node.attr.zone: us-central1-c
     volumeClaimTemplates:
     - metadata:
@@ -618,23 +643,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-a
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           ingest: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -651,7 +665,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -683,23 +704,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-b
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           ingest: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -716,7 +726,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -748,23 +765,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-c
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           ingest: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -781,7 +787,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -812,23 +825,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-a
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           coord: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -845,7 +847,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -876,23 +885,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-b
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           coord: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -909,7 +907,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -940,23 +945,12 @@ spec:
       cluster.routing.allocation.awareness.attributes: zone
       cluster.routing.allocation.awareness.force.zone.values: us-central1-a,us-central1-b,us-central1-c
       node.attr.zone: us-central1-c
-    volumeClaimTemplates:
-    - metadata:
-        name: elasticsearch-data
-      spec:
-        accessModes:
-        - ReadWriteOnce
-        resources:
-          requests:
-            storage: 40Gi
-        storageClassName: dingo-hyperdisk-balanced
     podTemplate:
       metadata:
         labels:
           coord: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch
@@ -973,7 +967,14 @@ spec:
           - name: PRE_STOP_MAX_WAIT_SECONDS
             value: '20'
           - name: PRE_STOP_ADDITIONAL_WAIT_SECONDS
-            value: '30'
+            value: '90'
+          volumeMounts:
+          - name: elasticsearch-data
+            mountPath: /usr/share/elasticsearch/data
+        volumes:
+        - name: elasticsearch-data
+          emptyDir:
+            sizeLimit: 10Gi
         nodeSelector:
           cloud.google.com/gke-nodepool: es-client-pool
         tolerations:
@@ -1017,8 +1018,7 @@ spec:
         labels:
           ml: 'on'
       spec:
-        serviceAccountName: es-gcs-sa
-        automountServiceAccountToken: true
+        automountServiceAccountToken: false
         priorityClassName: es-client-medium
         containers:
         - name: elasticsearch

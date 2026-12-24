@@ -5,7 +5,8 @@
 # 2. `es-ingest-http-ingress` and `es-coord-http-ingress` allow client/Gateway port 9200
 #    ONLY on Ingest and Coordinating pods.
 # 3. `es-internal-http-isolation` allows port 9200 on Master, Data, and ML pods STRICTLY
-#    from ES peers, ECK operator, Kibana, APM, Prometheus exporter, snapshotter, and Rally.
+#    from ES peers and the ECK operator (Kibana, APM, exporter, snapshotter, and Rally
+#    route through Coordinating pods via `dingo-es-http` / `dingo-coord-svc`).
 
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -100,26 +101,6 @@ spec:
           podSelector:
             matchLabels:
               control-plane: elastic-operator
-      ports:
-        - protocol: TCP
-          port: 9200
-    # Authorized in-cluster stack components (Kibana, APM, exporter, snapshotter, Rally)
-    - from:
-        - podSelector:
-            matchLabels:
-              k8na: "on"
-        - podSelector:
-            matchLabels:
-              apm: "on"
-        - podSelector:
-            matchLabels:
-              app: elasticsearch-exporter
-        - podSelector:
-            matchLabels:
-              app: dingo-snapshotter
-        - podSelector:
-            matchLabels:
-              app: es-rally-bench
       ports:
         - protocol: TCP
           port: 9200

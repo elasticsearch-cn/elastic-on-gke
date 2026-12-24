@@ -11,6 +11,11 @@ metadata:
 spec:
   version: 8.19.26
   http:
+    tls:
+      selfSignedCertificate:
+        subjectAltNames:
+          - dns: localhost
+          - ip: 127.0.0.1
     service:
       metadata:
         annotations:

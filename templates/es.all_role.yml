@@ -6,6 +6,16 @@ metadata:
   name: dingo
 spec:
   version: 8.19.26
+  http:
+    tls:
+      selfSignedCertificate:
+        subjectAltNames:
+        - dns: dingo-coord-svc
+        - dns: dingo-coord-svc.default.svc
+        - dns: dingo-ingest-svc
+        - dns: dingo-ingest-svc.default.svc
+        - dns: localhost
+        - ip: 127.0.0.1
   volumeClaimDeletePolicy: DeleteOnScaledownOnly
   updateStrategy:
     changeBudget:
