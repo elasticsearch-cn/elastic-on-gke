@@ -20,13 +20,14 @@ LOCAL_PORT="${LOCAL_PORT:-19200}"
 DEPLOY_EXPORTER="${DEPLOY_EXPORTER:-true}"
 
 CA_FILE="$(mktemp)"
+PF_LOG="$(mktemp)"
 PF_PID=""
 
 cleanup() {
     if [ -n "${PF_PID}" ]; then
         kill "${PF_PID}" >/dev/null 2>&1 || true
     fi
-    rm -f "${CA_FILE}"
+    rm -f "${CA_FILE}" "${PF_LOG}"
 }
 trap cleanup EXIT
 
@@ -36,16 +37,24 @@ kubectl -n "${K8S_NAMESPACE}" get secret "${ES_CLUSTER_NAME}-es-http-certs-publi
 ES_PASS="$(kubectl -n "${K8S_NAMESPACE}" get secret "${ES_CLUSTER_NAME}-es-elastic-user" \
     -o go-template='{{.data.elastic | base64decode}}')"
 
-kubectl -n "${K8S_NAMESPACE}" port-forward "svc/${ES_CLUSTER_NAME}-es-http" "${LOCAL_PORT}:9200" >/dev/null 2>&1 &
+kubectl -n "${K8S_NAMESPACE}" port-forward "svc/${ES_CLUSTER_NAME}-es-http" "${LOCAL_PORT}:9200" >"${PF_LOG}" 2>&1 &
 PF_PID=$!
 
 ES_URL="https://127.0.0.1:${LOCAL_PORT}"
+ready=false
 for _ in $(seq 1 30); do
     if curl -fsS --cacert "${CA_FILE}" -u "elastic:${ES_PASS}" "${ES_URL}/_cluster/health" >/dev/null 2>&1; then
+        ready=true
         break
     fi
     sleep 1
 done
+
+if [ "${ready}" != "true" ]; then
+    echo "Error: Elasticsearch unreachable via ${ES_URL} after 30s (verify TLS SANs include 127.0.0.1 and service is Ready)." >&2
+    cat "${PF_LOG}" >&2 || true
+    exit 1
+fi
 
 es_api() {
     local method="$1"
@@ -105,10 +114,11 @@ es_api PUT "/_ilm/policy/dingo-hot-warm-ilm" '{
 }'
 echo ""
 
-echo "3. Creating default index template enforcing number_of_replicas=1 and data_hot routing..."
+echo "3. Creating default data stream index template enforcing number_of_replicas=1 and data_hot routing..."
 es_api PUT "/_index_template/dingo-hot-warm-defaults" '{
-  "index_patterns": ["logs-*", "metrics-*", "app-*"],
-  "priority": 100,
+  "index_patterns": ["app-logs-*", "app-metrics-*"],
+  "priority": 250,
+  "data_stream": {},
   "template": {
     "settings": {
       "number_of_shards": 3,
@@ -138,6 +148,7 @@ es_api PUT "/_slm/policy/daily-gcs-snapshots" '{
 echo ""
 
 echo "5. Minting least-privilege API keys for snapshotter and Prometheus exporter..."
+es_api DELETE "/_security/api_key" '{"name": "dingo-snapshotter"}' >/dev/null 2>&1 || true
 snap_key="$(es_api POST "/_security/api_key" '{
   "name": "dingo-snapshotter",
   "role_descriptors": {
@@ -151,12 +162,13 @@ kubectl -n "${K8S_NAMESPACE}" create secret generic dingo-snapshot-api-key \
     --from-literal="api_key=${snap_key}" \
     --dry-run=client -o yaml | kubectl apply -f -
 
+es_api DELETE "/_security/api_key" '{"name": "dingo-prometheus-exporter"}' >/dev/null 2>&1 || true
 metrics_key="$(es_api POST "/_security/api_key" '{
   "name": "dingo-prometheus-exporter",
   "role_descriptors": {
     "metrics_reader": {
-      "cluster": ["monitor"],
-      "indices": [{"names": [".monitoring-*"], "privileges": ["read"]}]
+      "cluster": ["monitor", "monitor_snapshot"],
+      "indices": [{"names": ["*"], "privileges": ["monitor", "view_index_metadata"]}]
     }
   }
 }' | python3 -c 'import json,sys; print(json.load(sys.stdin)["encoded"])')"

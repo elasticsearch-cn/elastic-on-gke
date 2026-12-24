@@ -39,7 +39,7 @@ spec:
                 --client-options="use_ssl:true,verify_certs:true,ca_certs:'/mnt/elastic/ca/ca.crt',basic_auth_user:'elastic',basic_auth_password:'${ES_PASSWORD}',timeout:60" \
                 --track="__RALLY_TRACK__" \
                 --challenge="__RALLY_CHALLENGE__" \
-                --track-params="number_of_shards:3,number_of_replicas:1,request_cache_enabled:false" \
+                --track-params='{"number_of_shards":3,"number_of_replicas":1,"index_settings":{"index.requests.cache.enable":false}}' \
                 --on-error=abort
           resources:
             requests:

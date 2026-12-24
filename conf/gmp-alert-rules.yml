@@ -92,31 +92,31 @@ spec:
           expr: |
             (
               1 - (
-                elasticsearch_filesystem_data_free_bytes
+                elasticsearch_filesystem_data_available_bytes
                 / elasticsearch_filesystem_data_size_bytes
               )
-            ) > 0.85
+            ) > 0.70
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "Elasticsearch data disk >85% on {{ $labels.name }}"
-            description: "Approaching Elasticsearch high disk watermark (90%). Expand Hyperdisk PVC or review ILM Hot->Warm rollover."
+            summary: "Elasticsearch data disk >70% on {{ $labels.name }}"
+            description: "Reached Elasticsearch low disk watermark (70%). Expand Hyperdisk PVC or review ILM Hot->Warm rollover before Local NVMe DiskPressure (85%)."
 
         - alert: ElasticsearchDiskFloodStage
           expr: |
             (
               1 - (
-                elasticsearch_filesystem_data_free_bytes
+                elasticsearch_filesystem_data_available_bytes
                 / elasticsearch_filesystem_data_size_bytes
               )
-            ) > 0.94
+            ) > 0.78
           for: 2m
           labels:
             severity: critical
           annotations:
-            summary: "Elasticsearch data disk near flood stage (>94%) on {{ $labels.name }}"
-            description: "Indices will flip to read_only_allow_delete at 95%."
+            summary: "Elasticsearch data disk near flood stage (>78%) on {{ $labels.name }}"
+            description: "Approaching Elasticsearch flood stage (80%) and GKE Local NVMe DiskPressure eviction (85%)."
 ---
 apiVersion: monitoring.googleapis.com/v1
 kind: Rules

@@ -5,7 +5,7 @@ This directory replaces the retired `dingoperf` loader with Elastic's official *
 ## 1. Run an Empirical Rally Benchmark
 
 ```bash
-# Default track: http_logs (append-no-conflicts) with replicas=1 and request_cache_enabled=false
+# Default track: http_logs (append-no-conflicts) with replicas=1 and index.requests.cache.enable=false
 ./bin/bench.sh run
 ./bin/bench.sh logs
 
