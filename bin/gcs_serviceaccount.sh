@@ -4,8 +4,6 @@ set -euo pipefail
 # Configure GKE Workload Identity Federation for Elasticsearch GCS snapshots (ZERO static JSON keys).
 # Grants least-privilege bucket-scoped roles/storage.objectAdmin instead of legacyBucketOwner.
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
 PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project)}"
 REGION="${REGION:-us-central1}"
 SERVICE_ACCOUNT_NAME="${SERVICE_ACCOUNT_NAME:-es-gke-sa}"
@@ -52,7 +50,8 @@ gcloud iam service-accounts add-iam-policy-binding "${GSA_EMAIL}" \
     --quiet >/dev/null
 
 # 5. Apply and annotate the Kubernetes ServiceAccount
-kubectl apply -f "${SCRIPT_DIR}/conf/service-accounts.yml"
+kubectl -n "${K8S_NAMESPACE}" create serviceaccount "${KSA_NAME}" \
+    --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n "${K8S_NAMESPACE}" annotate serviceaccount "${KSA_NAME}" \
     "iam.gke.io/gcp-service-account=${GSA_EMAIL}" \
     --overwrite

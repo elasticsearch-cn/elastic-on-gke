@@ -166,6 +166,14 @@ jobs:
                       raw = yaml.dump(d)
                       if "elasticsearch_filesystem_data_free_bytes" in raw:
                           errors.append(f"{p}: use elasticsearch_filesystem_data_available_bytes instead of free_bytes")
+                  if p in ("conf/elasticsearch-exporter.yml", "bench/rally-job.yml"):
+                      if d.get("metadata", {}).get("namespace"):
+                          errors.append(f"{p}[{idx}]: omit hardcoded metadata.namespace so K8S_NAMESPACE overrides work")
+
+          with open("bin/bootstrap_ilm_slm.sh") as f:
+              bs_sh = f.read()
+          if "manage_snapshots" in bs_sh:
+              errors.append("bin/bootstrap_ilm_slm.sh: invalid cluster privilege 'manage_snapshots' (use 'create_snapshot')")
 
           if errors:
               print("\n".join(errors))

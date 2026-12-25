@@ -5,7 +5,6 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: es-rally-bench
-  namespace: default
   labels:
     app: es-rally-bench
 spec:
