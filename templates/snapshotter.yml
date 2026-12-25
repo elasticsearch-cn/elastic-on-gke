@@ -1,7 +1,7 @@
 # Daily snapshot CronJob targeting the dingo Elasticsearch cluster.
 # Security hardened:
 # - Verifies TLS against ECK's `dingo-es-http-certs-public` CA (no `-k` / `--insecure`).
-# - Authenticates with a least-privilege API key (`dingo-snapshot-api-key`, `manage_snapshots`
+# - Authenticates with a least-privilege API key (`dingo-snapshot-api-key`, `create_snapshot`
 #   privilege only — minted by `./bin/bootstrap_ilm_slm.sh`) rather than the `elastic` superuser.
 # - Runs non-root with a read-only root filesystem and dropped Linux capabilities.
 # Tip: For native retention/pruning, prefer Elasticsearch SLM configured by `./bin/bootstrap_ilm_slm.sh`.

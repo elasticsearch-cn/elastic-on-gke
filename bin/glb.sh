@@ -83,39 +83,53 @@ __armor() {
     fi
 
     # Preconfigured WAF protections (SQLi & XSS)
-    gcloud compute security-policies rules create 1000 \
+    local rule1000_op="create"
+    if gcloud compute security-policies rules describe 1000 \
+        --project "${project_id}" --security-policy "${armor_policy_name}" >/dev/null 2>&1; then
+        rule1000_op="update"
+    fi
+    gcloud compute security-policies rules "${rule1000_op}" 1000 \
         --project "${project_id}" \
         --security-policy "${armor_policy_name}" \
         --expression "evaluatePreconfiguredWaf('sqli-v33-stable') || evaluatePreconfiguredWaf('xss-v33-stable')" \
         --action "deny-403" \
-        --description "Block common SQLi and XSS payloads" 2>/dev/null || true
+        --description "Block common SQLi and XSS payloads"
 
-    # Per-IP rate limiting (prevents credential stuffing / query floods)
-    gcloud compute security-policies rules create 2000 \
+    # Remove legacy priority-500 allow rule if present so WAF & throttling apply to all allowed CIDRs
+    if gcloud compute security-policies rules describe 500 \
+        --project "${project_id}" --security-policy "${armor_policy_name}" >/dev/null 2>&1; then
+        gcloud compute security-policies rules delete 500 \
+            --project "${project_id}" --security-policy "${armor_policy_name}" --quiet
+    fi
+
+    # Per-IP rate limiting scoped to ALLOWED_CIDRS when set (else '*'), evaluated after WAF
+    local rate_limit_cidrs="${allowed_cidrs:-*}"
+    local rule2000_op="create"
+    if gcloud compute security-policies rules describe 2000 \
+        --project "${project_id}" --security-policy "${armor_policy_name}" >/dev/null 2>&1; then
+        rule2000_op="update"
+    fi
+    gcloud compute security-policies rules "${rule2000_op}" 2000 \
         --project "${project_id}" \
         --security-policy "${armor_policy_name}" \
-        --src-ip-ranges "*" \
+        --src-ip-ranges "${rate_limit_cidrs}" \
         --action "throttle" \
         --rate-limit-threshold-count 600 \
         --rate-limit-threshold-interval-sec 60 \
         --conform-action "allow" \
         --exceed-action "deny-429" \
         --enforce-on-key "IP" \
-        --description "Throttle >600 req/min per source IP" 2>/dev/null || true
+        --description "Throttle >600 req/min per allowed source IP"
 
     # Optional strict IP allowlist (denies all other traffic when ALLOWED_CIDRS is supplied)
+    local default_action="allow"
     if [ -n "${allowed_cidrs}" ]; then
-        gcloud compute security-policies rules create 500 \
-            --project "${project_id}" \
-            --security-policy "${armor_policy_name}" \
-            --src-ip-ranges "${allowed_cidrs}" \
-            --action "allow" \
-            --description "Allow trusted client CIDRs" 2>/dev/null || true
-        gcloud compute security-policies rules update 2147483647 \
-            --project "${project_id}" \
-            --security-policy "${armor_policy_name}" \
-            --action "deny-403"
+        default_action="deny-403"
     fi
+    gcloud compute security-policies rules update 2147483647 \
+        --project "${project_id}" \
+        --security-policy "${armor_policy_name}" \
+        --action "${default_action}"
 
     echo "Cloud Armor policy '${armor_policy_name}' is ready."
     echo "Uncomment 'securityPolicy: ${armor_policy_name}' in deploy/lb.yml and run './bin/glb.sh deploy'."

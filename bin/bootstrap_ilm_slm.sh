@@ -153,7 +153,8 @@ snap_key="$(es_api POST "/_security/api_key" '{
   "name": "dingo-snapshotter",
   "role_descriptors": {
     "snapshot_only": {
-      "cluster": ["manage_snapshots"]
+      "cluster": ["create_snapshot"],
+      "indices": [{"names": ["*"], "privileges": ["monitor", "view_index_metadata"]}]
     }
   }
 }' | python3 -c 'import json,sys; print(json.load(sys.stdin)["encoded"])')"
